@@ -94,8 +94,10 @@ npm run dev
 
 本项目内置了完整的 AI Agent（如 Claude Code）协同开发指导体系。如果您或者您的 AI Agent 需要对此项目进行二次开发，请**务必**阅读以下文件：
 
-1. [`AGENT_DEVELOPMENT_DOC.md`](./AGENT_DEVELOPMENT_DOC.md) - **(Agent 必读)** 记录了当前项目的开发状态、文件映射、踩坑记录及正在进行的 TODO 列表。
-2. [`CLAUDE.md`](./CLAUDE.md) / [`frontend/CLAUDE.md`](./frontend/CLAUDE.md) / [`backend/CLAUDE.md`](./backend/CLAUDE.md) - 记录了严格的代码规范（如禁止魔法数字、Zustand 的纯函数要求、图谱更新的 Batch O(1) 底线限制等）。
+1. [`DEVELOPMENT_GUIDE.md`](./DEVELOPMENT_GUIDE.md) - **(项目速览)** 包含了核心产品架构、业务概念定义、表结构设计和完整的开发规范。
+2. [`AGENT_DEVELOPMENT_DOC.md`](./AGENT_DEVELOPMENT_DOC.md) - **(历史决策与踩坑档案)** 仅记录会影响后续判断的历史决策、关键问题和遗留风险。
+3. [`AGENTS.md`](./AGENTS.md) - 包含了针对 AI Agent 的开发规范和提示词预设。
+4. [`CLAUDE.md`](./CLAUDE.md) / [`frontend/CLAUDE.md`](./frontend/CLAUDE.md) / [`backend/CLAUDE.md`](./backend/CLAUDE.md) - 记录了严格的代码规范（如禁止魔法数字、Zustand 的纯函数要求、图谱更新的 Batch O(1) 底线限制等）。
 
 ---
 
