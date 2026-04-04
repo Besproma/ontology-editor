@@ -48,6 +48,8 @@ export type EdgeData = {
   color?: { color: string };
   arrows?: string;
   dashes?: boolean;
+  relationCategoryId?: string;
+  relationTagIds?: string[];
 };
 
 export type NodeTemplate = {
@@ -78,10 +80,19 @@ export type BusinessTag = {
   is_active: boolean;
 };
 
+export type RelationCategory = {
+  id: string;
+  code: string;
+  name_cn: string;
+  description?: string;
+  sort_order: number;
+};
+
 interface EditorState {
   categories: EntityCategoryData[];
   propertyCategories: PropertyCategory[];
   businessTags: BusinessTag[];
+  relationCategories: RelationCategory[];
   nodes: EntityNodeData[];
   edges: EdgeData[];
   selectedNodeId: string | null;
@@ -95,6 +106,7 @@ interface EditorState {
 
   setPropertyCategories: (categories: PropertyCategory[]) => void;
   setBusinessTags: (tags: BusinessTag[]) => void;
+  setRelationCategories: (categories: RelationCategory[]) => void;
 
   setNodes: (nodes: EntityNodeData[]) => void;
   setEdges: (edges: EdgeData[]) => void;
@@ -164,6 +176,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   categories: initialCategories,
   propertyCategories: [],
   businessTags: [],
+  relationCategories: [],
   nodes: initialNodes,
   edges: initialEdges,
   selectedNodeId: null,
@@ -181,6 +194,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   setPropertyCategories: (propertyCategories) => set({ propertyCategories }),
   setBusinessTags: (businessTags) => set({ businessTags }),
+  setRelationCategories: (relationCategories) => set({ relationCategories }),
 
   setNodes: (nodes) => set({ nodes }),
   setEdges: (edges) => set({ edges }),

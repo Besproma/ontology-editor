@@ -19,6 +19,14 @@ export interface BusinessTag {
   is_active: boolean;
 }
 
+export interface RelationCategory {
+  id: string;
+  code: string;
+  name_cn: string;
+  description?: string;
+  sort_order: number;
+}
+
 export interface PropertyCategoryPayload {
   id?: string;
   code: string;
@@ -50,6 +58,14 @@ export async function fetchBusinessTags(): Promise<BusinessTag[]> {
   const response = await fetch(`${API_BASE_URL}/tags/business`);
   if (!response.ok) {
     throw new Error('Failed to fetch business tags');
+  }
+  return response.json();
+}
+
+export async function fetchRelationCategories(): Promise<RelationCategory[]> {
+  const response = await fetch(`${API_BASE_URL}/categories/relations`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch relation categories');
   }
   return response.json();
 }
