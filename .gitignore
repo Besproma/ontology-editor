@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+
+# Local environment
+.env
+.env.*
+
+# Logs
+*.log
+
+# Databases and local runtime data
+*.db
+*.sqlite
+*.sqlite3
+# Frontend (Next.js)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Backend (Python)
+backend/.venv/
+backend/venv/
+backend/__pycache__/
+backend/.mypy_cache/
+backend/.ruff_cache/
+.pytest_cache/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+
+# IDE
+.idea/
+.vscode/
+
+本体建模数据整理.xlsx
+本体建模编辑器设计-新增业务流程版本.md
