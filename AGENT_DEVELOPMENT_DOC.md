@@ -26,6 +26,15 @@
 - 配置层：模型、节点快照、边快照。
 - 这样拆分是为了避免“字典数据”和“编辑结果”耦合在一起。
 
+### 1.4 发布格式采用 Neo4j 主格式，Graphiti 作为兼容导出
+- 决策：发布主格式使用 Neo4j Cypher；同时导出 Graphiti episodes JSON。
+- 原因：
+  - Neo4j Cypher 可确定性重建节点与关系，部署依赖最少。
+  - Graphiti 更偏 episode ingestion，适合作为兼容输入而不是主发布源格式。
+- 影响：
+  - 后端新增 `publish/export/import` 三类接口。
+  - 前端导出改为后端 `bundle` 导出，导入走后端统一落库。
+
 ## 2. 已确认的关键坑
 
 ### 2.1 React Hooks 顺序错误

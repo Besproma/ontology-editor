@@ -1,4 +1,4 @@
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Literal
 from pydantic import BaseModel
 
 class PropertyCategoryCreate(BaseModel):
@@ -37,6 +37,17 @@ class BusinessTagResponse(BaseModel):
     icon: Optional[str] = None
     description: Optional[str] = None
     is_active: bool
+
+    class Config:
+        from_attributes = True
+
+
+class RelationCategoryResponse(BaseModel):
+    id: str
+    code: str
+    name_cn: str
+    description: Optional[str] = None
+    sort_order: int
 
     class Config:
         from_attributes = True
@@ -130,3 +141,89 @@ class ModelResponse(BaseModel):
 class ModelDetailResponse(ModelResponse):
     nodes: List[NodeConfigResponse] = []
     edges: List[EdgeConfigResponse] = []
+
+
+class GraphNodePayload(BaseModel):
+    id: str
+    label: str
+    type: Optional[str] = None
+    entity_category: Optional[str] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    description: Optional[str] = None
+    properties: Optional[List[Any]] = []
+
+
+class GraphEdgePayload(BaseModel):
+    id: str
+    from_id: str
+    to_id: str
+    label: Optional[str] = None
+    arrows: Optional[str] = "to"
+    dashes: Optional[bool] = False
+    relation_tag_ids: Optional[List[str]] = []
+    relation_category_id: Optional[str] = None
+    relation_tags: Optional[List[str]] = []
+    relation_category: Optional[str] = None
+
+
+class EntityCategoryImportPayload(BaseModel):
+    id: str
+    code: Optional[str] = None
+    name_cn: str
+    color: Optional[str] = None
+    icon: Optional[str] = None
+    description: Optional[str] = None
+    sort_order: Optional[int] = 0
+    is_active: Optional[bool] = True
+
+
+class PropertyCategoryImportPayload(BaseModel):
+    id: str
+    code: Optional[str] = None
+    name_cn: str
+    color: Optional[str] = None
+    sort_order: Optional[int] = 0
+    is_active: Optional[bool] = True
+
+
+class BusinessTagImportPayload(BaseModel):
+    id: str
+    code: Optional[str] = None
+    name_cn: str
+    color: Optional[str] = None
+    icon: Optional[str] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = True
+
+
+class RelationCategoryImportPayload(BaseModel):
+    id: str
+    code: Optional[str] = None
+    name_cn: str
+    description: Optional[str] = None
+    sort_order: Optional[int] = 0
+
+
+class ModelMetadataImportPayload(BaseModel):
+    entity_categories: List[EntityCategoryImportPayload] = []
+    property_categories: List[PropertyCategoryImportPayload] = []
+    business_tags: List[BusinessTagImportPayload] = []
+    relation_categories: List[RelationCategoryImportPayload] = []
+
+
+class ModelImportPayload(BaseModel):
+    name: Optional[str] = None
+    code: Optional[str] = None
+    status: Optional[str] = "DRAFT"
+    metadata: Optional[ModelMetadataImportPayload] = None
+    nodes: List[GraphNodePayload] = []
+    edges: List[GraphEdgePayload] = []
+
+
+class ModelExportResponse(BaseModel):
+    model_id: str
+    target: Literal["neo4j", "graphiti", "bundle"]
+    filename: str
+    content_type: str
+    content: str

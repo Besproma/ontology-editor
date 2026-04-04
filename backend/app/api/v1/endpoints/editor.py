@@ -3,11 +3,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import timedelta
 import uuid
+import json
 
 from app.db.database import get_db
 from app.models.template_models import EntityTemplate
-from app.models.metadata_models import EntityCategory, PropertyCategory, BusinessTag, PropertyTag
+from app.models.metadata_models import EntityCategory, PropertyCategory, BusinessTag, PropertyTag, RelationCategory
 from app.models.config_models import Model, NodeConfig, EdgeConfig
+from app.services.model_exchange_service import (
+    build_neo4j_cypher,
+    build_graphiti_episodes,
+    build_model_bundle,
+)
 from app.schemas.editor import (
     EntityTemplateResponse,
     EntityTemplateCreate,
@@ -18,7 +24,10 @@ from app.schemas.editor import (
     PropertyCategoryResponse,
     BusinessTagCreate,
     BusinessTagResponse,
-    PropertyTagCreate
+    RelationCategoryResponse,
+    PropertyTagCreate,
+    ModelExportResponse,
+    ModelImportPayload,
 )
 
 router = APIRouter()
@@ -28,6 +37,181 @@ BEIJING_TIME_OFFSET = timedelta(hours=8)
 
 def format_beijing_time(dt) -> str:
     return (dt + BEIJING_TIME_OFFSET).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def serialize_entity_category(category: EntityCategory) -> dict[str, Any]:
+    return {
+        "id": category.id,
+        "code": category.code,
+        "name_cn": category.name_cn,
+        "color": category.color,
+        "icon": category.icon,
+        "description": category.description,
+        "sort_order": category.sort_order,
+        "is_active": category.is_active,
+    }
+
+
+def serialize_property_category(category: PropertyCategory) -> dict[str, Any]:
+    return {
+        "id": category.id,
+        "code": category.code,
+        "name_cn": category.name_cn,
+        "color": category.color,
+        "sort_order": category.sort_order,
+        "is_active": category.is_active,
+    }
+
+
+def serialize_business_tag(tag: BusinessTag) -> dict[str, Any]:
+    return {
+        "id": tag.id,
+        "code": tag.code,
+        "name_cn": tag.name_cn,
+        "color": tag.color,
+        "icon": tag.icon,
+        "description": tag.description,
+        "is_active": tag.is_active,
+    }
+
+
+def serialize_relation_category(category: RelationCategory) -> dict[str, Any]:
+    return {
+        "id": category.id,
+        "code": category.code,
+        "name_cn": category.name_cn,
+        "description": category.description,
+        "sort_order": category.sort_order,
+    }
+
+
+def sync_import_metadata(db: Session, metadata: Any) -> None:
+    if not metadata:
+        return
+
+    for item in metadata.entity_categories:
+        existing = db.query(EntityCategory).filter(EntityCategory.id == item.id).first()
+        payload = {
+            "code": item.code or item.id,
+            "name_cn": item.name_cn,
+            "color": item.color,
+            "icon": item.icon,
+            "description": item.description,
+            "sort_order": item.sort_order or 0,
+            "is_active": True if item.is_active is None else item.is_active,
+        }
+        if existing:
+            for key, value in payload.items():
+                setattr(existing, key, value)
+        else:
+            db.add(EntityCategory(id=item.id, **payload))
+
+    for item in metadata.property_categories:
+        existing = db.query(PropertyCategory).filter(PropertyCategory.id == item.id).first()
+        payload = {
+            "code": item.code or item.id,
+            "name_cn": item.name_cn,
+            "color": item.color,
+            "sort_order": item.sort_order or 0,
+            "is_active": True if item.is_active is None else item.is_active,
+        }
+        if existing:
+            for key, value in payload.items():
+                setattr(existing, key, value)
+        else:
+            db.add(PropertyCategory(id=item.id, **payload))
+
+    for item in metadata.business_tags:
+        existing = db.query(BusinessTag).filter(BusinessTag.id == item.id).first()
+        payload = {
+            "code": item.code or item.id,
+            "name_cn": item.name_cn,
+            "color": item.color,
+            "icon": item.icon,
+            "description": item.description,
+            "is_active": True if item.is_active is None else item.is_active,
+        }
+        if existing:
+            for key, value in payload.items():
+                setattr(existing, key, value)
+        else:
+            db.add(BusinessTag(id=item.id, **payload))
+
+    for item in metadata.relation_categories:
+        existing = db.query(RelationCategory).filter(RelationCategory.id == item.id).first()
+        payload = {
+            "code": item.code or item.id,
+            "name_cn": item.name_cn,
+            "description": item.description,
+            "sort_order": item.sort_order or 0,
+        }
+        if existing:
+            for key, value in payload.items():
+                setattr(existing, key, value)
+        else:
+            db.add(RelationCategory(id=item.id, **payload))
+
+
+def normalize_import_properties(
+    raw_properties: Any,
+    property_category_name_to_id: dict[str, str],
+    business_tag_name_to_id: dict[str, str],
+) -> list[dict[str, Any]]:
+    if not isinstance(raw_properties, list):
+        return []
+
+    normalized_properties: list[dict[str, Any]] = []
+    for prop in raw_properties:
+        if not isinstance(prop, dict):
+            continue
+
+        normalized = dict(prop)
+
+        category_id = normalized.get("categoryId")
+        if isinstance(category_id, str) and category_id in property_category_name_to_id:
+            normalized["categoryId"] = property_category_name_to_id[category_id]
+        elif not category_id:
+            category_name = normalized.pop("category", None)
+            if isinstance(category_name, str) and category_name:
+                normalized["categoryId"] = property_category_name_to_id.get(category_name, category_name)
+
+        tag_ids = normalized.get("tagIds")
+        if isinstance(tag_ids, list):
+            normalized["tagIds"] = [
+                business_tag_name_to_id.get(tag, tag)
+                for tag in tag_ids
+                if isinstance(tag, str) and tag
+            ]
+        else:
+            tag_names = normalized.pop("tags", None)
+            if isinstance(tag_names, list):
+                normalized["tagIds"] = [
+                    business_tag_name_to_id.get(tag, tag)
+                    for tag in tag_names
+                    if isinstance(tag, str) and tag
+                ]
+
+        normalized_properties.append(normalized)
+
+    return normalized_properties
+
+
+def normalize_relation_category_id(
+    raw_value: Any,
+    relation_category_name_to_id: dict[str, str],
+) -> Any:
+    if not isinstance(raw_value, str) or not raw_value:
+        return raw_value
+    return relation_category_name_to_id.get(raw_value, raw_value)
+
+
+def normalize_entity_category_id(
+    raw_value: Any,
+    entity_category_name_to_id: dict[str, str],
+) -> str:
+    if not isinstance(raw_value, str) or not raw_value:
+        return "concept"
+    return entity_category_name_to_id.get(raw_value, raw_value)
 
 @router.get("/categories/entities")
 def get_entity_categories(
@@ -48,6 +232,16 @@ def get_entity_categories(
         }
         for cat in categories
     ]
+
+
+@router.get("/categories/relations", response_model=List[RelationCategoryResponse])
+def get_relation_categories(
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    获取关系分类字典。
+    """
+    return db.query(RelationCategory).order_by(RelationCategory.sort_order).all()
 
 @router.get("/templates/entities", response_model=List[EntityTemplateResponse])
 def get_entity_templates(
@@ -249,6 +443,240 @@ def get_models(
         }
         for m in models
     ]
+
+
+@router.post("/models/{model_id}/publish", response_model=ModelExportResponse)
+def publish_model(
+    *,
+    db: Session = Depends(get_db),
+    model_id: str,
+    target: str = "neo4j",
+) -> Any:
+    """
+    发布模型：生成可导入 Neo4j / Graphiti 的发布文件，并将状态置为 PUBLISHED。
+    """
+    target = target.lower()
+    if target not in {"neo4j", "graphiti"}:
+        raise HTTPException(status_code=400, detail="target must be one of: neo4j, graphiti")
+
+    model = db.query(Model).filter(Model.id == model_id).first()
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+
+    nodes = db.query(NodeConfig).filter(NodeConfig.model_id == model_id).all()
+    edges = db.query(EdgeConfig).filter(EdgeConfig.model_id == model_id).all()
+
+    entity_categories = db.query(EntityCategory).filter(EntityCategory.is_active == True).order_by(EntityCategory.sort_order).all()
+    property_categories = db.query(PropertyCategory).filter(PropertyCategory.is_active == True).order_by(PropertyCategory.sort_order).all()
+    business_tags = db.query(BusinessTag).filter(BusinessTag.is_active == True).all()
+    relation_categories = db.query(RelationCategory).order_by(RelationCategory.sort_order).all()
+    entity_category_map = {c.id: c.name_cn for c in entity_categories}
+    property_category_map = {c.id: c.name_cn for c in property_categories}
+    business_tag_map = {t.id: t.name_cn for t in business_tags}
+    relation_category_map = {c.id: c.name_cn for c in relation_categories}
+
+    if target == "neo4j":
+        publish_content = build_neo4j_cypher(
+            model.name,
+            nodes,
+            edges,
+            entity_category_map=entity_category_map,
+            property_category_map=property_category_map,
+            business_tag_map=business_tag_map,
+            relation_category_map=relation_category_map,
+        )
+        filename = f"{model.code or model.id}.cypher"
+        content_type = "text/plain"
+    else:
+        episodes = build_graphiti_episodes(
+            model.name,
+            nodes,
+            edges,
+            entity_category_map=entity_category_map,
+            property_category_map=property_category_map,
+            business_tag_map=business_tag_map,
+            relation_category_map=relation_category_map,
+        )
+        publish_content = json.dumps({"episodes": episodes}, ensure_ascii=False, indent=2)
+        filename = f"{model.code or model.id}.graphiti.json"
+        content_type = "application/json"
+
+    metadata = model.metadata_col or {}
+    metadata["publish_target"] = target
+    metadata["publish_filename"] = filename
+    metadata["export_format"] = target
+    if target == "neo4j":
+        metadata["generated_cypher"] = publish_content
+    model.metadata_col = metadata
+    model.status = "PUBLISHED"
+    db.commit()
+    return ModelExportResponse(
+        model_id=model.id,
+        target=target,
+        filename=filename,
+        content_type=content_type,
+        content=publish_content,
+    )
+
+
+@router.get("/models/{model_id}/export", response_model=ModelExportResponse)
+def export_model(
+    *,
+    db: Session = Depends(get_db),
+    model_id: str,
+    target: str = "bundle",
+) -> Any:
+    """
+    导出模型（系统迁移）：仅支持 bundle。
+    """
+    target = target.lower()
+    if target != "bundle":
+        raise HTTPException(status_code=400, detail="export only supports bundle; use publish for neo4j/graphiti")
+
+    model = db.query(Model).filter(Model.id == model_id).first()
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+
+    nodes = db.query(NodeConfig).filter(NodeConfig.model_id == model_id).all()
+    edges = db.query(EdgeConfig).filter(EdgeConfig.model_id == model_id).all()
+    entity_categories = db.query(EntityCategory).filter(EntityCategory.is_active == True).order_by(EntityCategory.sort_order).all()
+    property_categories = db.query(PropertyCategory).filter(PropertyCategory.is_active == True).order_by(PropertyCategory.sort_order).all()
+    business_tags = db.query(BusinessTag).filter(BusinessTag.is_active == True).all()
+    relation_categories = db.query(RelationCategory).order_by(RelationCategory.sort_order).all()
+    entity_category_map = {c.id: c.name_cn for c in entity_categories}
+    property_category_map = {c.id: c.name_cn for c in property_categories}
+    business_tag_map = {t.id: t.name_cn for t in business_tags}
+    relation_category_map = {c.id: c.name_cn for c in relation_categories}
+
+    bundle = build_model_bundle(
+        model,
+        nodes,
+        edges,
+        entity_category_map=entity_category_map,
+        property_category_map=property_category_map,
+        business_tag_map=business_tag_map,
+        relation_category_map=relation_category_map,
+        metadata_catalogs={
+            "entity_categories": [serialize_entity_category(c) for c in entity_categories],
+            "property_categories": [serialize_property_category(c) for c in property_categories],
+            "business_tags": [serialize_business_tag(t) for t in business_tags],
+            "relation_categories": [serialize_relation_category(c) for c in relation_categories],
+        },
+    )
+    return ModelExportResponse(
+        model_id=model.id,
+        target="bundle",
+        filename=f"{model.code or model.id}.bundle.json",
+        content_type="application/json",
+        content=json.dumps(bundle, ensure_ascii=False, indent=2),
+    )
+
+
+@router.post("/models/import")
+def import_model(
+    *,
+    db: Session = Depends(get_db),
+    payload: ModelImportPayload,
+) -> Any:
+    """
+    导入模型（来自导出 bundle 或前端简化格式），并创建一条新的历史记录。
+    """
+    model_id = str(uuid.uuid4())
+    model_code = payload.code or f"import-{model_id[:8]}"
+    model_name = payload.name or f"导入模型-{model_id[:8]}"
+
+    db_model = Model(
+        id=model_id,
+        code=model_code,
+        name=model_name,
+        status=payload.status or "DRAFT",
+        metadata_col={"imported": True},
+    )
+    db.add(db_model)
+
+    sync_import_metadata(db, payload.metadata)
+    db.flush()
+
+    entity_category_name_to_id = {
+        item.name_cn: item.id
+        for item in db.query(EntityCategory).filter(EntityCategory.is_active == True).all()
+    }
+    property_category_name_to_id = {
+        item.name_cn: item.id
+        for item in db.query(PropertyCategory).filter(PropertyCategory.is_active == True).all()
+    }
+    business_tag_name_to_id = {
+        item.name_cn: item.id
+        for item in db.query(BusinessTag).filter(BusinessTag.is_active == True).all()
+    }
+    relation_category_name_to_id = {
+        item.name_cn: item.id
+        for item in db.query(RelationCategory).all()
+    }
+
+    node_id_map: dict[str, str] = {}
+    for node_in in payload.nodes:
+        node_uuid = str(uuid.uuid4())
+        node_id_map[node_in.id] = node_uuid
+        db_node = NodeConfig(
+            id=node_uuid,
+            model_id=model_id,
+            node_name=node_in.label,
+            display_name=node_in.label,
+            style_config={"x": node_in.x, "y": node_in.y} if node_in.x is not None or node_in.y is not None else {},
+            metadata_col={
+                "type": normalize_entity_category_id(node_in.type or node_in.entity_category, entity_category_name_to_id),
+                "description": node_in.description or "",
+                "properties": normalize_import_properties(
+                    node_in.properties or [],
+                    property_category_name_to_id,
+                    business_tag_name_to_id,
+                ),
+            },
+        )
+        db.add(db_node)
+
+    for edge_in in payload.edges:
+        src_id = node_id_map.get(edge_in.from_id, edge_in.from_id)
+        tgt_id = node_id_map.get(edge_in.to_id, edge_in.to_id)
+        db_edge = EdgeConfig(
+            id=str(uuid.uuid4()),
+            model_id=model_id,
+            source_node_config_id=src_id,
+            target_node_config_id=tgt_id,
+            edge_name=edge_in.label or "新关系",
+            style_config={"arrows": edge_in.arrows or "to", "dashes": edge_in.dashes or False},
+            property_values={},
+            metadata_col={
+                "relationTagIds": (
+                    edge_in.relation_tag_ids
+                    or edge_in.relation_tags
+                    or ([edge_in.label] if edge_in.label else ["RELATED_TO"])
+                ),
+                "relationCategoryId": normalize_relation_category_id(
+                    edge_in.relation_category_id or edge_in.relation_category,
+                    relation_category_name_to_id,
+                ),
+            },
+        )
+        db.add(db_edge)
+
+    # 保持历史记录只保留最近10次
+    old_saves = db.query(Model).order_by(Model.save_time.desc()).offset(10).all()
+    for old_model in old_saves:
+        db.query(NodeConfig).filter(NodeConfig.model_id == old_model.id).delete()
+        db.query(EdgeConfig).filter(EdgeConfig.model_id == old_model.id).delete()
+        db.delete(old_model)
+
+    db.commit()
+    db.refresh(db_model)
+    return {
+        "id": db_model.id,
+        "code": db_model.code,
+        "name": db_model.name,
+        "status": db_model.status,
+        "save_time": format_beijing_time(db_model.save_time),
+    }
 
 # ============ 属性分类 API ============
 

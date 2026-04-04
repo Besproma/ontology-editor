@@ -3,8 +3,8 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Plus, Trash2, Link as LinkIcon, Database, Trash, Tag, Settings } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useEffect, useState } from 'react';
-import { fetchPropertyCategories, fetchBusinessTags } from '@/lib/api';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { fetchPropertyCategories, fetchBusinessTags, fetchRelationCategories } from '@/lib/api';
 import { PropertyMetadataManagerModal } from './PropertyMetadataManagerModal';
 
 // 采用 UUID 生成随机 ID，替代 Date.now()，避免 eslint react-hooks/purity 报错
@@ -27,6 +27,10 @@ const resolvePropertyRef = (propertyNodeId: string) => {
 
 export function RightPanel() {
   const [isMetadataManagerOpen, setIsMetadataManagerOpen] = useState(false);
+  const [edgeTagDraft, setEdgeTagDraft] = useState<{ edgeId: string | null; value: string }>({
+    edgeId: null,
+    value: '',
+  });
 
   const {
     nodes,
@@ -40,26 +44,30 @@ export function RightPanel() {
     categories,
     propertyCategories,
     businessTags,
+    relationCategories,
     setPropertyCategories,
     setBusinessTags,
+    setRelationCategories,
   } = useEditorStore();
 
-  // 加载属性分类和业务标签
+  // 加载属性/关系元数据
   useEffect(() => {
     const loadMetadata = async () => {
       try {
-        const [categories, tags] = await Promise.all([
+        const [categories, tags, relationCats] = await Promise.all([
           fetchPropertyCategories(),
           fetchBusinessTags(),
+          fetchRelationCategories(),
         ]);
         setPropertyCategories(categories);
         setBusinessTags(tags);
+        setRelationCategories(relationCats);
       } catch (error) {
         console.error('Failed to load property metadata:', error);
       }
     };
     loadMetadata();
-  }, [setPropertyCategories, setBusinessTags]);
+  }, [setPropertyCategories, setBusinessTags, setRelationCategories]);
 
   if (selectedEdgeId) {
     const selectedEdge = edges.find((e) => e.id === selectedEdgeId);
@@ -67,6 +75,31 @@ export function RightPanel() {
 
     const sourceNode = nodes.find((n) => n.id === selectedEdge.from);
     const targetNode = nodes.find((n) => n.id === selectedEdge.to);
+    const edgeTagIds = selectedEdge.relationTagIds || [];
+    const edgeTagInput = edgeTagDraft.edgeId === selectedEdgeId ? edgeTagDraft.value : '';
+
+    const updateSelectedEdge = (updates: Partial<typeof selectedEdge>) => {
+      updateEdgeData(selectedEdge.id, updates);
+    };
+
+    const setEdgeTagInput = (value: string) => {
+      setEdgeTagDraft({ edgeId: selectedEdgeId, value });
+    };
+
+    const addEdgeTag = () => {
+      const normalized = edgeTagInput.trim();
+      if (!normalized) return;
+      if (edgeTagIds.includes(normalized)) {
+        setEdgeTagInput('');
+        return;
+      }
+      updateSelectedEdge({ relationTagIds: [...edgeTagIds, normalized] });
+      setEdgeTagInput('');
+    };
+
+    const removeEdgeTag = (tagId: string) => {
+      updateSelectedEdge({ relationTagIds: edgeTagIds.filter((id) => id !== tagId) });
+    };
 
     return (
       <aside className="w-72 border-l bg-white flex flex-col h-full overflow-hidden shadow-sm z-20 shrink-0">
@@ -91,10 +124,72 @@ export function RightPanel() {
             <label className="text-[12px] font-semibold text-slate-700">关系名称 (Label)</label>
             <Input
               value={selectedEdge.label || ''}
-              onChange={(e) => updateEdgeData(selectedEdge.id, { label: e.target.value })}
+              onChange={(e) => updateSelectedEdge({ label: e.target.value })}
               placeholder="例如: CREATED_BY"
               className="h-8 text-[13px] bg-slate-50/50 focus-visible:bg-white"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-slate-700">关系分类</label>
+            <Select
+              value={selectedEdge.relationCategoryId || 'none'}
+              onValueChange={(value) => updateSelectedEdge({ relationCategoryId: value === 'none' ? undefined : value })}
+            >
+              <SelectTrigger className="h-8 text-[12px] bg-slate-50/50 border-slate-200">
+                <SelectValue placeholder="选择关系分类">
+                  {selectedEdge.relationCategoryId
+                    ? relationCategories.find((cat) => cat.id === selectedEdge.relationCategoryId)?.name_cn || '选择关系分类'
+                    : '无分类'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none" className="text-[11px]">无分类</SelectItem>
+                {relationCategories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id} className="text-[11px]">
+                    {cat.name_cn}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-[12px] font-semibold text-slate-700">关系标签</label>
+            <div className="flex gap-2">
+              <Input
+                value={edgeTagInput}
+                onChange={(e) => setEdgeTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addEdgeTag();
+                  }
+                }}
+                placeholder="输入标签后回车"
+                className="h-8 text-[12px] bg-slate-50/50 focus-visible:bg-white"
+              />
+              <Button size="sm" className="h-8 text-[12px]" onClick={addEdgeTag}>
+                添加
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {edgeTagIds.length === 0 ? (
+                <span className="text-[11px] text-slate-400">暂无关系标签</span>
+              ) : (
+                edgeTagIds.map((tagId) => (
+                  <button
+                    key={tagId}
+                    onClick={() => removeEdgeTag(tagId)}
+                    className="text-[10px] px-2 py-0.5 rounded-full border bg-slate-50 border-slate-200 text-slate-600 hover:border-red-300 hover:text-red-600 transition-colors"
+                    title="点击删除标签"
+                  >
+                    <Tag className="w-2.5 h-2.5 inline mr-0.5" />
+                    {tagId}
+                  </button>
+                ))
+              )}
+            </div>
           </div>
 
           <div className="pt-2">
@@ -173,7 +268,7 @@ export function RightPanel() {
           </Button>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 flex-1 space-y-4 overflow-y-auto">
           {!currentProp ? (
             <div className="text-[11px] text-red-500 bg-red-50 border border-red-100 rounded-md p-2">
               未找到该属性对应的父节点数据
@@ -271,12 +366,12 @@ export function RightPanel() {
     );
   }
 
-  const handleLabelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLabelChange = (e: ChangeEvent<HTMLInputElement>) => {
     const text = e.target.value;
     updateNodeData(selectedNode.id, { label: text });
   };
 
-  const handleDescriptionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDescriptionChange = (e: ChangeEvent<HTMLInputElement>) => {
     updateNodeData(selectedNode.id, { description: e.target.value });
   };
 
@@ -461,7 +556,7 @@ export function RightPanel() {
                     >
                       <SelectTrigger className="h-6 text-[10px] flex-1 bg-slate-50 border-slate-200 px-2">
                         <SelectValue placeholder="选择分类">
-                          {prop.categoryId ? propertyCategories.find((c) => c.id === prop.categoryId)?.name_cn || '选择分类' : '选择分类'}
+                          {prop.categoryId ? propertyCategories.find((c) => c.id === prop.categoryId)?.name_cn || '选择分类' : '无分类'}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>

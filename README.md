@@ -110,9 +110,3 @@ npm run dev
 - [ ] **LangGraph 对接**：实装右侧悬浮的 Agent Chat Panel，允许用自然语言修改画布/检索节点。
 - [ ] **Cypher DDL 导出**：完善“发布”按钮语义，基于模型快照生成 Neo4j 完整建库脚本。
 - [ ] 图谱多层级自动布局算法优化。
-
----
-
-## 📄 许可证
-
-本项目采用 [MIT License](LICENSE) 许可证。
