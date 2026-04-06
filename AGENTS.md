@@ -18,9 +18,9 @@
 - `npm run lint`：运行 ESLint
 
 后端目录 `backend/`：
-- `python3 -m venv .venv`
-- `source .venv/bin/activate`
-- `pip install -r requirements.txt`
+- `uv venv --python 3.10 .venv310`
+- `source .venv310/bin/activate`
+- `uv pip install -r requirements.txt`
 - `PYTHONPATH=. python3 app/db/init_db.py`：初始化数据库
 - `uvicorn app.main:app --reload`：启动接口服务
 
