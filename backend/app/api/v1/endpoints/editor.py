@@ -6,7 +6,7 @@ import uuid
 import json
 
 from app.db.database import get_db
-from app.models.template_models import EntityTemplate
+from app.models.template_models import EntityTemplate, RelationTemplate
 from app.models.metadata_models import EntityCategory, PropertyCategory, BusinessTag, PropertyTag, RelationCategory
 from app.models.config_models import Model, NodeConfig, EdgeConfig
 from app.services.model_exchange_service import (
@@ -82,6 +82,33 @@ def serialize_relation_category(category: RelationCategory) -> dict[str, Any]:
         "name_cn": category.name_cn,
         "description": category.description,
         "sort_order": category.sort_order,
+    }
+
+
+def build_relation_type_map(edges: list[EdgeConfig], db: Session) -> dict[str, str]:
+    relation_template_ids = sorted(
+        {
+            edge.relation_template_id
+            for edge in edges
+            if isinstance(edge.relation_template_id, str) and edge.relation_template_id
+        }
+    )
+    if not relation_template_ids:
+        return {}
+
+    relation_templates = (
+        db.query(RelationTemplate)
+        .filter(RelationTemplate.id.in_(relation_template_ids))
+        .all()
+    )
+    return {
+        template.id: (
+            template.neo4j_relationship_type
+            or template.relation_type_code
+            or template.code
+            or template.name_cn
+        )
+        for template in relation_templates
     }
 
 
@@ -474,6 +501,7 @@ def publish_model(
     property_category_map = {c.id: c.name_cn for c in property_categories}
     business_tag_map = {t.id: t.name_cn for t in business_tags}
     relation_category_map = {c.id: c.name_cn for c in relation_categories}
+    relation_type_map = build_relation_type_map(edges, db)
 
     if target == "neo4j":
         publish_content = build_neo4j_cypher(
@@ -484,6 +512,7 @@ def publish_model(
             property_category_map=property_category_map,
             business_tag_map=business_tag_map,
             relation_category_map=relation_category_map,
+            relation_type_map=relation_type_map,
         )
         filename = f"{model.code or model.id}.cypher"
         content_type = "text/plain"
@@ -547,6 +576,7 @@ def export_model(
     property_category_map = {c.id: c.name_cn for c in property_categories}
     business_tag_map = {t.id: t.name_cn for t in business_tags}
     relation_category_map = {c.id: c.name_cn for c in relation_categories}
+    relation_type_map = build_relation_type_map(edges, db)
 
     bundle = build_model_bundle(
         model,
@@ -556,6 +586,7 @@ def export_model(
         property_category_map=property_category_map,
         business_tag_map=business_tag_map,
         relation_category_map=relation_category_map,
+        relation_type_map=relation_type_map,
         metadata_catalogs={
             "entity_categories": [serialize_entity_category(c) for c in entity_categories],
             "property_categories": [serialize_property_category(c) for c in property_categories],

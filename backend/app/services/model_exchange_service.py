@@ -30,6 +30,46 @@ def _cypher_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
+def _cypher_escape_identifier(value: str) -> str:
+    return value.replace("`", "``")
+
+
+def _normalize_relation_tags(
+    relation_tag_ids: Any,
+    fallback_tag: str,
+    business_tag_map: dict[str, str],
+) -> list[str]:
+    if not isinstance(relation_tag_ids, list):
+        relation_tag_ids = [fallback_tag]
+
+    normalized_tags = [
+        business_tag_map.get(tag_id, tag_id)
+        for tag_id in relation_tag_ids
+        if isinstance(tag_id, str) and tag_id
+    ]
+    return normalized_tags or [fallback_tag]
+
+
+def _resolve_relation_type(raw: str) -> str:
+    relation_type = raw.strip() if isinstance(raw, str) else ""
+    if not relation_type:
+        return "RELATED_TO"
+
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", relation_type):
+        return relation_type
+
+    if re.fullmatch(r"[ -~]+", relation_type):
+        return _sanitize_rel_type(relation_type)
+
+    return relation_type
+
+
+def _render_relation_type(rel_type: str) -> str:
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rel_type):
+        return rel_type
+    return f"`{_cypher_escape_identifier(rel_type)}`"
+
+
 def _normalize_property_for_export(
     prop: Any,
     property_category_map: dict[str, str],
@@ -58,11 +98,14 @@ def _normalize_property_for_export(
 def _normalize_relation_for_export(
     edge: Any,
     relation_category_map: dict[str, str],
+    business_tag_map: dict[str, str],
 ) -> dict[str, Any]:
     relation_meta = edge.metadata_col or {}
-    relation_tags = relation_meta.get("relationTagIds", [edge.edge_name or "RELATED_TO"])
-    if not isinstance(relation_tags, list):
-        relation_tags = [edge.edge_name or "RELATED_TO"]
+    relation_tags = _normalize_relation_tags(
+        relation_meta.get("relationTagIds"),
+        edge.edge_name or "RELATED_TO",
+        business_tag_map,
+    )
 
     relation_category_id = relation_meta.get("relationCategoryId")
     relation_category = None
@@ -71,9 +114,7 @@ def _normalize_relation_for_export(
 
     return {
         "relation_category": relation_category,
-        "relation_tags": [
-            tag for tag in relation_tags if isinstance(tag, str) and tag
-        ] or [edge.edge_name or "RELATED_TO"],
+        "relation_tags": relation_tags,
     }
 
 
@@ -96,11 +137,13 @@ def build_neo4j_cypher(
     property_category_map: Optional[dict[str, str]] = None,
     business_tag_map: Optional[dict[str, str]] = None,
     relation_category_map: Optional[dict[str, str]] = None,
+    relation_type_map: Optional[dict[str, str]] = None,
 ) -> str:
     entity_category_map = entity_category_map or {}
     property_category_map = property_category_map or {}
     business_tag_map = business_tag_map or {}
     relation_category_map = relation_category_map or {}
+    relation_type_map = relation_type_map or {}
 
     lines: list[str] = []
     lines.append(f"// Model: {model_name}")
@@ -195,13 +238,20 @@ def build_neo4j_cypher(
             # Defensive check: ignore helper edges if they leak into persistence.
             continue
 
-        rel_type = _sanitize_rel_type(edge.edge_name or "RELATED_TO")
         rel_label = edge.edge_name or "RELATED_TO"
+        raw_rel_type = relation_type_map.get(edge.relation_template_id or "", rel_label)
+        rel_type = _resolve_relation_type(raw_rel_type)
+        rel_type_token = _render_relation_type(rel_type)
         relation_meta = edge.metadata_col or {}
         relation_category_id = relation_meta.get("relationCategoryId")
         relation_tag_ids = relation_meta.get("relationTagIds")
-        if not isinstance(relation_tag_ids, list) or not relation_tag_ids:
+        if not isinstance(relation_tag_ids, list):
             relation_tag_ids = [rel_label]
+        relation_tag_pairs = [
+            (tag_id_raw, business_tag_map.get(tag_id_raw, tag_id_raw))
+            for tag_id_raw in relation_tag_ids
+            if isinstance(tag_id_raw, str) and tag_id_raw
+        ] or [(rel_label, business_tag_map.get(rel_label, rel_label))]
 
         lines.append(
             f"MERGE (r:Relation {{id: '{_cypher_escape(edge.id)}'}}) "
@@ -230,14 +280,12 @@ def build_neo4j_cypher(
         lines.append(
             f"MATCH (a:Entity {{id: '{_cypher_escape(edge.source_node_config_id)}'}}), "
             f"(b:Entity {{id: '{_cypher_escape(edge.target_node_config_id)}'}}) "
-            f"MERGE (a)-[:{rel_type}]->(b);"
+            f"MERGE (a)-[:{rel_type_token}]->(b);"
         )
-        for tag_id_raw in relation_tag_ids:
-            if not isinstance(tag_id_raw, str) or not tag_id_raw:
-                continue
+        for tag_id_raw, tag_name in relation_tag_pairs:
             lines.append(
                 f"MERGE (rt:RelationTag {{id: '{_cypher_escape(tag_id_raw)}'}}) "
-                f"SET rt.name = '{_cypher_escape(tag_id_raw)}';"
+                f"SET rt.name = '{_cypher_escape(tag_name)}';"
             )
             lines.append(
                 f"MATCH (r:Relation {{id: '{_cypher_escape(edge.id)}'}}), "
@@ -292,7 +340,7 @@ def build_graphiti_episodes(
         )
 
     for edge in edges:
-        relation_info = _normalize_relation_for_export(edge, relation_category_map)
+        relation_info = _normalize_relation_for_export(edge, relation_category_map, business_tag_map)
         episodes.append(
             {
                 "name": f"{model_name}-edge-{edge.id}",
@@ -325,6 +373,7 @@ def build_model_bundle(
     property_category_map: Optional[dict[str, str]] = None,
     business_tag_map: Optional[dict[str, str]] = None,
     relation_category_map: Optional[dict[str, str]] = None,
+    relation_type_map: Optional[dict[str, str]] = None,
     metadata_catalogs: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     cypher = build_neo4j_cypher(
@@ -335,6 +384,7 @@ def build_model_bundle(
         property_category_map=property_category_map,
         business_tag_map=business_tag_map,
         relation_category_map=relation_category_map,
+        relation_type_map=relation_type_map,
     )
     episodes = build_graphiti_episodes(
         model.name,
@@ -380,7 +430,11 @@ def build_model_bundle(
                 "label": e.edge_name or "RELATED_TO",
                 "arrows": (e.style_config or {}).get("arrows", "to") if e.style_config else "to",
                 "dashes": (e.style_config or {}).get("dashes", False) if e.style_config else False,
-                **_normalize_relation_for_export(e, relation_category_map or {}),
+                **_normalize_relation_for_export(
+                    e,
+                    relation_category_map or {},
+                    business_tag_map or {},
+                ),
             }
             for e in edges
         ],

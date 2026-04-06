@@ -11,17 +11,32 @@ type Message = {
   content: string;
 };
 
-export function AgentChatPanel() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+type AgentChatPanelProps = {
+  mode?: 'floating' | 'embedded';
+  defaultOpen?: boolean;
+  defaultExpanded?: boolean;
+  panelClassName?: string;
+  launcherClassName?: string;
+};
+
+export function AgentChatPanel({
+  mode = 'floating',
+  defaultOpen = false,
+  defaultExpanded = false,
+  panelClassName,
+  launcherClassName,
+}: AgentChatPanelProps) {
+  const isFloatingMode = mode === 'floating';
+  const [isOpen, setIsOpen] = useState(isFloatingMode ? defaultOpen : true);
+  const [isExpanded, setIsExpanded] = useState(isFloatingMode ? defaultExpanded : true);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      role: 'assistant',
-      content: '你好！我是知识图谱智能助手 (Agent)。你可以问我关于当前采购图谱中 PO (采购订单)、PR (采购申请)、供应商等节点的相关问题，我会帮你分析和查询。'
-    }
+      {
+        id: '1',
+        role: 'assistant',
+        content: '你好！我是采购领域数据智能分析助手。你可以问我关于采购订单、采购申请、供应商、合同、收货、发票和付款等企业内部采购数据的问题，我会帮你分析和查询。'
+      }
   ]);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -56,10 +71,17 @@ export function AgentChatPanel() {
       setMessages((prev) => [...prev, botMessage]);
     } catch (error) {
       console.error(error);
+      const errorText = axios.isAxiosError(error)
+        ? (
+            typeof error.response?.data?.detail === 'string'
+              ? error.response?.data?.detail
+              : error.response?.data?.detail?.message
+          ) || error.message
+        : '连接到 Agent 服务失败。';
       const errorMessage: Message = { 
         id: (Date.now() + 1).toString(), 
         role: 'assistant', 
-        content: '抱歉，连接到 Agent 服务失败。请确保后端 FastAPI 服务已在端口 8000 启动。' 
+        content: errorText,
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
@@ -67,11 +89,14 @@ export function AgentChatPanel() {
     }
   };
 
-  if (!isOpen) {
+  if (isFloatingMode && !isOpen) {
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="absolute bottom-6 right-80 mr-6 w-12 h-12 bg-blue-600 hover:bg-blue-700 text-white rounded-full flex items-center justify-center shadow-lg shadow-blue-500/30 transition-transform hover:scale-110 z-50"
+        className={cn(
+          "absolute bottom-6 right-80 mr-6 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-500/30 transition-transform hover:scale-110 hover:bg-blue-700",
+          launcherClassName
+        )}
       >
         <MessageSquareText className="w-6 h-6" />
       </button>
@@ -81,58 +106,99 @@ export function AgentChatPanel() {
   return (
     <div
       className={cn(
-        "absolute bottom-6 right-80 mr-6 bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 z-50",
-        isExpanded ? "w-[450px] h-[600px]" : "w-[350px] h-[450px]"
+        isFloatingMode
+          ? "absolute bottom-6 right-80 mr-6 z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl transition-all duration-300"
+          : "relative z-10 flex h-full w-full flex-col overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_32px_80px_-48px_rgba(15,23,42,0.48)]",
+        isFloatingMode ? (isExpanded ? "h-[600px] w-[450px]" : "h-[450px] w-[350px]") : "",
+        panelClassName
       )}
     >
       {/* Header */}
-      <div className="bg-slate-800 text-white px-4 py-3 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <Bot className="w-5 h-5 text-blue-400" />
-          <h3 className="font-medium text-sm">图谱智能体 (Graph Agent)</h3>
-        </div>
-        <div className="flex items-center gap-1">
-          <button 
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 hover:bg-slate-700 rounded transition-colors"
+      <div
+        className={cn(
+          "shrink-0 flex items-center justify-between px-4 py-3",
+          isFloatingMode
+            ? "bg-slate-800 text-white"
+            : "border-b border-slate-200 bg-[linear-gradient(140deg,_rgba(248,250,252,1)_0%,_rgba(239,246,255,0.95)_100%)] text-slate-900"
+        )}
+      >
+        <div className="flex items-center gap-2.5">
+          <div
+            className={cn(
+              "flex h-8 w-8 items-center justify-center rounded-xl",
+              isFloatingMode ? "bg-slate-700" : "bg-blue-600 text-white shadow-lg shadow-blue-500/25"
+            )}
           >
-            {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
-          <button 
-            onClick={() => setIsOpen(false)}
-            className="p-1 hover:bg-slate-700 rounded transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+            <Bot className={cn("h-4 w-4", isFloatingMode ? "text-blue-300" : "text-white")} />
+          </div>
+          <div>
+            <h3 className={cn("font-medium", isFloatingMode ? "text-sm" : "text-[14px] text-slate-900")}>采购数据智能分析助手</h3>
+            {!isFloatingMode ? (
+              <p className="text-[12px] text-slate-500">面向企业内部采购领域数据的问答与分析工作区</p>
+            ) : null}
+          </div>
         </div>
+        {isFloatingMode ? (
+          <div className="flex items-center gap-1">
+            <button 
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="p-1 hover:bg-slate-700 rounded transition-colors"
+            >
+              {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button 
+              onClick={() => setIsOpen(false)}
+              className="p-1 hover:bg-slate-700 rounded transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] text-slate-500">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            在线会话
+          </div>
+        )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 bg-slate-50/50">
+      <div
+        className={cn(
+          "flex-1 overflow-y-auto p-4 flex flex-col gap-4",
+          isFloatingMode
+            ? "bg-slate-50/50"
+            : "bg-[linear-gradient(180deg,_rgba(248,250,252,0.9)_0%,_rgba(241,245,249,0.82)_100%)]"
+        )}
+      >
         {messages.map((msg) => (
           <div 
             key={msg.id} 
             className={cn(
-              "max-w-[85%] rounded-2xl px-4 py-2 text-sm shadow-sm",
+              "max-w-[88%] rounded-2xl px-4 py-2 text-sm shadow-sm",
               msg.role === 'user' 
-                ? "bg-blue-600 text-white self-end rounded-tr-sm" 
-                : "bg-white border border-slate-100 text-slate-700 self-start rounded-tl-sm"
+                ? "self-end rounded-tr-sm bg-blue-600 text-white shadow-blue-600/20"
+                : "self-start rounded-tl-sm border border-slate-200/90 bg-white text-slate-700"
             )}
           >
             {msg.content}
           </div>
         ))}
         {isLoading && (
-          <div className="bg-white border border-slate-100 text-slate-700 self-start rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm flex items-center gap-2">
+          <div className="self-start flex items-center gap-2 rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-slate-700 shadow-sm">
             <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
-            <span className="text-xs text-slate-500">Agent 正在思考并查询图谱...</span>
+            <span className="text-xs text-slate-500">正在分析采购问题并按需查询图数据...</span>
           </div>
         )}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Input */}
-      <div className="p-3 border-t bg-white shrink-0">
+      <div
+        className={cn(
+          "shrink-0 border-t bg-white p-3",
+          isFloatingMode ? "" : "border-slate-200"
+        )}
+      >
         <form 
           onSubmit={(e) => { e.preventDefault(); handleSend(); }}
           className="flex gap-2"
@@ -140,17 +206,24 @@ export function AgentChatPanel() {
           <Input 
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="询问关于业务、采购或模型的问题..." 
-            className="flex-1 rounded-full bg-slate-100 border-transparent focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:bg-white"
+            placeholder="询问关于采购业务、数据或图谱的问题..." 
+            className={cn(
+              "flex-1 border-transparent bg-slate-100 focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:bg-white",
+              isFloatingMode ? "rounded-full" : "h-10 rounded-xl"
+            )}
             disabled={isLoading}
           />
           <Button 
             type="submit" 
-            size="icon" 
-            className="rounded-full bg-blue-600 hover:bg-blue-700 shrink-0"
+            size={isFloatingMode ? "icon" : "default"} 
+            className={cn(
+              "bg-blue-600 hover:bg-blue-700 shrink-0",
+              isFloatingMode ? "rounded-full" : "h-10 rounded-xl px-4 text-[13px]"
+            )}
             disabled={!input.trim() || isLoading}
           >
             <Send className="w-4 h-4" />
+            {!isFloatingMode ? <span className="ml-1">发送</span> : null}
           </Button>
         </form>
       </div>

@@ -1,3 +1,12 @@
+import sys
+
+if sys.version_info < (3, 10):
+    raise RuntimeError(
+        "Backend requires Python 3.10+ (current: "
+        f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}). "
+        "Please create and activate a Python 3.10+ virtual environment."
+    )
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
