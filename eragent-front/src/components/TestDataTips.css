@@ -1,0 +1,469 @@
+/* ---------- TestData Tips Modal ---------- */
+.tips-dialog {
+  background: var(--bg-elevated);
+  border-radius: var(--r-xl);
+  width: 100%;
+  max-width: 880px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-xl);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  animation: tipsIn var(--dur-base) var(--ease-spring);
+}
+
+@keyframes tipsIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.tips-header {
+  position: relative;
+  padding: 22px 28px 18px;
+  background: var(--brand-gradient);
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.tips-header::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.18), transparent 50%);
+  pointer-events: none;
+}
+
+.tips-header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.tips-header-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  backdrop-filter: blur(6px);
+}
+
+.tips-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.tips-header-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+.tips-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.18);
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast) var(--ease-out);
+  z-index: 2;
+}
+
+.tips-close:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* ---- Dark mode overrides ---- */
+
+/* 1. Header: 降低饱和度和亮度，使用半透明渐变而非纯色 */
+[data-theme='dark'] .tips-header {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.3) 0%, rgba(139, 92, 246, 0.25) 50%, rgba(168, 85, 247, 0.2) 100%);
+}
+
+[data-theme='dark'] .tips-header::after {
+  background: radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.06), transparent 50%);
+}
+
+[data-theme='dark'] .tips-header-icon {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .tips-close {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .tips-close:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* 2. Dialog 外框边框可见 */
+[data-theme='dark'] .tips-dialog {
+  border-color: var(--border-strong);
+}
+
+/* 3. Tabs 栏边框可见 */
+[data-theme='dark'] .tips-tabs {
+  border-bottom-color: var(--border-strong);
+}
+
+/* 4. Active tab 用亮色品牌色 */
+[data-theme='dark'] .tips-tab.is-active {
+  color: var(--brand-400);
+  border-bottom-color: var(--brand-400);
+}
+
+/* 5. 表格边框可见 */
+[data-theme='dark'] .tips-table-wrap {
+  border-color: var(--border-strong);
+}
+
+[data-theme='dark'] .tips-table th {
+  border-bottom-color: var(--border-strong);
+}
+
+[data-theme='dark'] .tips-table td {
+  border-bottom-color: var(--border-strong);
+}
+
+/* 6. KV 卡片边框可见 */
+[data-theme='dark'] .tips-kv-card {
+  border-color: var(--border-strong);
+}
+
+/* 7. ID chip 边框可见 */
+[data-theme='dark'] .tips-id-chip {
+  border-color: var(--border-strong);
+}
+
+/* 8. Anomaly 项文字在暗色下可读 */
+[data-theme='dark'] .tips-anomaly-item {
+  color: #fbbf24;
+}
+
+/* 9. Footer 边框 + kbd */
+[data-theme='dark'] .tips-footer {
+  border-top-color: var(--border-strong);
+}
+
+[data-theme='dark'] .tips-footer kbd {
+  border-color: var(--border-strong);
+}
+
+.tips-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.tips-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tips-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.tips-tab:hover {
+  color: var(--text);
+}
+
+.tips-tab.is-active {
+  color: var(--brand-600);
+  border-bottom-color: var(--brand-600);
+}
+
+.tips-tab-emoji {
+  font-size: 14px;
+}
+
+.tips-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 28px 26px;
+}
+
+.tips-lead {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--brand-gradient-soft);
+  border: 1px solid var(--brand-100);
+  color: var(--brand-700);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+[data-theme='dark'] .tips-lead {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.3);
+  color: var(--brand-200);
+}
+
+.tips-lead svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tips-section + .tips-section {
+  margin-top: 22px;
+}
+
+.tips-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 10px;
+}
+
+.tips-section-title-badge {
+  display: inline-block;
+  min-width: 20px;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+[data-theme='dark'] .tips-section-title-badge {
+  background: rgba(99, 102, 241, 0.2);
+  color: var(--brand-200);
+}
+
+.tips-section-desc {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.tips-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.tips-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.tips-table thead {
+  background: var(--bg-subtle);
+}
+
+.tips-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.tips-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  vertical-align: top;
+}
+
+.tips-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tips-table tbody tr:hover {
+  background: var(--bg-subtle);
+}
+
+.tips-table code,
+.tips-code {
+  font-family: 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 11.5px;
+  background: var(--bg-muted);
+  color: var(--brand-700);
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .tips-table code,
+[data-theme='dark'] .tips-code {
+  color: var(--brand-200);
+}
+
+.tips-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.tips-kv-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+}
+
+.tips-kv-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.tips-kv-value {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.tips-anomaly-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tips-anomaly-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--warning-bg);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  color: var(--warning-fg);
+  line-height: 1.55;
+}
+
+.tips-anomaly-item strong {
+  font-weight: 600;
+}
+
+.tips-id-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tips-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tips-id-chip code {
+  font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--brand-600);
+  background: transparent;
+  padding: 0;
+}
+
+[data-theme='dark'] .tips-id-chip code {
+  color: var(--brand-400);
+}
+
+.tips-footer {
+  padding: 14px 28px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tips-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tips-footer kbd {
+  padding: 2px 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .tips-dialog {
+    max-height: 94vh;
+  }
+
+  .tips-header {
+    padding: 18px 20px 14px;
+  }
+
+  .tips-body {
+    padding: 18px 20px;
+  }
+
+  .tips-footer {
+    padding: 12px 20px;
+  }
+
+  .tips-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,139 @@
+# ERP Agent 系统配置文件
+# 敏感信息（API Key 等）通过环境变量注入，不在此文件中存储
+
+app:
+  name: "ERP Analysis Agent"
+  version: "0.1.0"
+  debug: false
+  language: "zh"  # 报告语言：zh=中文
+
+llm:
+  provider: "qwen"          # 模型提供商：zhipu / openai / deepseek / qwen
+  model: "qwen3-max"             # 默认模型
+  # api_base: "https://open.bigmodel.cn/api/paas/v4"  # API Base URL
+  api_base: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # api_key: 通过环境变量 LLM_API_KEY 注入
+  temperature: 0.1
+  max_tokens: 4096
+  timeout: 120               # 请求超时（秒）
+  max_retries: 3             # 最大重试次数
+  use_system_proxy: false    # 是否读取系统代理（HTTP_PROXY/HTTPS_PROXY）；false=强制直连
+  context_window: 32768      # 模型上下文窗口大小（token 数）
+  token_estimate_ratio: 1.5  # 字符数 / token 数估算比率（中文约 1.5）
+
+neo4j:
+  enabled: false              # 总开关：false 时服务不依赖 Neo4j，相关功能短路
+  uri: "bolt://localhost:7687"
+  username: "neo4j"
+  # password: 通过环境变量 NEO4J_PASSWORD 注入
+  database: "neo4j"
+  max_connection_pool_size: 10
+
+chroma:
+  persist_directory: "./data/chroma"
+  collection_name: "erp_ontology"      # 兼容字段（旧版默认 collection）
+  embedding_provider: "default"        # default | fake | openai | dashscope | zhipu
+  embedding_model: "text-embedding-3-small"
+  embedding_api_base: ""               # 远端 provider 的 API Base
+  # embedding_api_key: 通过环境变量 CHROMA_EMBEDDING_API_KEY 注入
+  default_top_k: 5
+  min_score: 0.0
+  # 多 collection 划分：业务键 → 实际 collection 名称
+  collections:
+    ontology_p2p: "ontology_p2p"
+    business_docs_p2p: "business_docs_p2p"
+    analysis_reports: "analysis_reports"
+    memory_long_term: "memory_long_term"
+
+postgresql:
+  host: "localhost"
+  port: 5432
+  database: "eragent"
+  username: "dev"
+  # password: 通过环境变量 POSTGRES_PASSWORD 注入
+  pool_size: 5
+  max_overflow: 10
+
+mock_data:
+  record_count: 500              # 模拟数据生成条数（PO/发票/付款各 N 条）
+  seed: 42                       # 随机种子，确保数据可重复
+
+analysis:
+  default_time_range_days: 30    # 默认分析时间范围（天）
+  max_time_range_days: 365       # 单次查询最大时间范围（天）
+  response_timeout_seconds: 5.0  # 单次分析响应超时（秒）
+
+  # 实体编号正则模式（按客户 EBS 编号规则配置）
+  # 每个实体支持多个正则模式（按顺序尝试，首个匹配即返回）
+  entity_patterns:
+    po_number:
+      - 'PO-\d[\da-zA-Z_-]*\d'     # PO-2024-0001
+      - 'PO-\d+'                     # PO-001
+    supplier_id:
+      - 'SUP-\d+'                    # SUP-001
+    invoice_number:
+      - 'INV-\d[\da-zA-Z_-]*\d'     # INV-2024-0001
+      - 'INV-\d+'                    # INV-001
+    payment_number:
+      - 'PAY-\d[\da-zA-Z_-]*\d'     # PAY-2024-0001
+      - 'PAY-\d+'                    # PAY-001
+    receipt_number:
+      - 'RCV-\d[\da-zA-Z_-]*\d'     # RCV-2024-0001
+      - 'RCV-\d+'                    # RCV-001
+    days:
+      - '(?:最近|过去|近)\s*(\d+)\s*天'
+      - '(?:past|last|recent)\s+(\d+)\s*days?'
+
+p2p:
+  three_way_match:
+    default_tolerance_pct: 5.0   # 三路匹配默认容差（%）
+    max_tolerance_pct: 10.0      # 最大容差上限（%）
+    # 按供应商配置容差（示例）
+    supplier_tolerances: {}
+    # 按物料类别配置容差（示例）
+    category_tolerances:
+      RAW_MATERIAL: 10.0         # 大宗原材料放宽至10%
+    # 按金额区间配置容差（示例）
+    amount_thresholds:
+      - min_amount: 1000000      # 金额超过100万收紧
+        tolerance_pct: 2.0
+
+  payment_compliance:
+    early_payment_threshold_days: 5   # 提前超过N天预警
+    overdue_severity:
+      low_days: 7                     # 逾期<7天：LOW
+      medium_days: 30                 # 逾期7-30天：MEDIUM
+      high_days: 30                   # 逾期>30天：HIGH
+
+  supplier_performance:
+    benchmarks:
+      otif_rate: 95.0                 # OTIF 基准值（%）
+      invoice_accuracy_rate: 99.0     # 发票准确率基准值（%）
+      quality_pass_rate: 98.0         # 质量合格率基准值（%）
+      price_compliance_rate: 98.0     # 价格执行率基准值（%）
+
+  anomaly_severity:
+    high_amount_threshold: 500000     # 金额超过50万自动升为HIGH
+    variance_high_multiplier: 2.0     # 超容差2倍以上为HIGH
+
+memory:
+  short_term:
+    max_messages: 20            # 滑动窗口最大消息数
+    summary_threshold: 15       # 超过N条消息触发摘要压缩
+    context_trim_enabled: true  # 注入 LLM 前的 token 裁剪兜底开关
+    context_max_tokens_pct: 15  # 短期记忆最大占 context_window 的百分比
+  long_term:
+    enabled: true               # 长期记忆主路径总开关（SQL 读写）
+    max_retrieved: 5            # Hybrid 检索最多返回N条历史记忆
+    context_trim_enabled: true  # 注入 LLM 前的 token 裁剪兜底开关
+    context_max_tokens_pct: 10  # 长期记忆最大占 context_window 的百分比
+    fusion_k: 60                # RRF 融合的平滑常数
+    max_per_user: 200           # 每个用户保留的最大记忆条数（0 表示不限制）
+    min_content_len: 50         # 短于该长度的内容直接 skip（0 关闭）
+    dedupe_window_seconds: 900  # 同 user + 同 content_hash 的去重时间窗口（0 关闭）
+    skip_empty_conclusions: false  # 跳过 anomaly_count=0 且 summary 空的结论
+
+logging:
+  level: "INFO"
+  format: "json"               # json | console
+  include_trace_id: true
