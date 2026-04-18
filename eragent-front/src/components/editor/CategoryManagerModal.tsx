@@ -43,7 +43,7 @@ export function CategoryManagerModal({ onClose }: CategoryManagerModalProps) {
     try {
       const savedCategory = await upsertEntityCategory({
         id: newId,
-        code: buildEditorCode('EC', trimmedName, newId),
+        code: buildEditorCode('ETN_CAT', trimmedName, newId),
         name_cn: trimmedName,
         color: theme.color,
       });
@@ -77,7 +77,7 @@ export function CategoryManagerModal({ onClose }: CategoryManagerModalProps) {
     try {
       const savedCategory = await upsertEntityCategory({
         id: categoryId,
-        code: category.code || buildEditorCode('EC', nextName, categoryId),
+        code: category.code || buildEditorCode('ETN_CAT', nextName, categoryId),
         name_cn: nextName,
         color: category.color || theme.color,
       });

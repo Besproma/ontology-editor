@@ -8,9 +8,14 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from pathlib import Path
 from datetime import date
 
-from sqlalchemy import Engine, delete, func, select
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, delete, func, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.database.models import (
@@ -151,8 +156,67 @@ def _insert_data(session: Session, seed: int, count: int) -> None:
     session.commit()
 
 
-def create_tables(engine: Engine) -> None:
-    """仅建表（不灌数据），服务启动时调用。
+@lru_cache(maxsize=1)
+def _get_alembic_head_revision() -> str:
+    """读取当前代码对应的 Alembic head revision。"""
+    project_root = Path(__file__).resolve().parents[2]
+    config = Config(str(project_root / "alembic.ini"))
+    config.set_main_option("script_location", str(project_root / "migrations"))
+    script = ScriptDirectory.from_config(config)
+    return script.get_current_head()
+
+
+def ensure_schema_up_to_date(engine: Engine) -> None:
+    """校验数据库 schema 已迁移到当前 head。
+
+    服务启动时不再通过 ``create_all`` 绕过 Alembic。若数据库未迁移，
+    应显式执行 ``alembic upgrade head`` 或使用仓库根目录 ``./start.sh``。
+
+    SQLite 内存库主要用于测试，不要求存在 alembic_version。
+    """
+    if engine.dialect.name == "sqlite" and engine.url.database in (None, ":memory:"):
+        return
+
+    head_revision = _get_alembic_head_revision()
+    with engine.connect() as connection:
+        current_revision = MigrationContext.configure(connection).get_current_revision()
+
+    if current_revision == head_revision:
+        return
+
+    database_url = engine.url.render_as_string(hide_password=True)
+    raise RuntimeError(
+        "数据库 schema 未迁移到当前版本。"
+        f"当前 revision={current_revision or 'none'}，head={head_revision}，"
+        "请先执行 `alembic upgrade head` 或仓库根目录 `./start.sh`。"
+        f" database={database_url}"
+    )
+
+
+def _stamp_schema_head(engine: Engine) -> None:
+    """将由 ``create_all`` 构造的测试 schema 标记为当前 head。"""
+    head_revision = _get_alembic_head_revision()
+
+    with engine.begin() as connection:
+        inspector = inspect(connection)
+        if not inspector.has_table("alembic_version"):
+            connection.execute(
+                text(
+                    "CREATE TABLE alembic_version ("
+                    "version_num VARCHAR(64) NOT NULL PRIMARY KEY"
+                    ")"
+                )
+            )
+
+        connection.execute(text("DELETE FROM alembic_version"))
+        connection.execute(
+            text("INSERT INTO alembic_version (version_num) VALUES (:version_num)"),
+            {"version_num": head_revision},
+        )
+
+
+def create_tables(engine: Engine, *, stamp_head: bool = False) -> None:
+    """仅建表（不灌数据），供测试或一次性初始化脚本使用。
 
     创建两组表：
     - Base.metadata：ORM Declarative 表（业务模型 + 可观测性）
@@ -160,6 +224,7 @@ def create_tables(engine: Engine) -> None:
 
     Args:
         engine: SQLAlchemy Engine。
+        stamp_head: 是否将 ``create_all`` 生成的测试 schema 标记为当前 Alembic head。
     """
     from core.memory.tables import metadata_obj
     import core.editor.models  # noqa: F401 — 确保 editor ORM 表注册到 Base.metadata
@@ -168,6 +233,8 @@ def create_tables(engine: Engine) -> None:
 
     Base.metadata.create_all(engine)
     metadata_obj.create_all(engine)
+    if stamp_head:
+        _stamp_schema_head(engine)
 
 
 def reset_and_seed(engine: Engine, seed: int = 42, count: int = 500) -> dict[str, int]:
@@ -194,13 +261,20 @@ def reset_and_seed(engine: Engine, seed: int = 42, count: int = 500) -> dict[str
         return counts
 
 
-def init_database(engine: Engine, seed: int = 42, count: int = 50) -> None:
+def init_database(
+    engine: Engine,
+    seed: int = 42,
+    count: int = 50,
+    *,
+    stamp_head: bool = False,
+) -> None:
     """建表 + 灌入种子数据（向后兼容，测试用）。
 
     Args:
         engine: SQLAlchemy Engine。
         seed: 随机种子。
         count: 生成的记录数。
+        stamp_head: 是否将测试 schema 标记为当前 Alembic head。
     """
-    create_tables(engine)
+    create_tables(engine, stamp_head=stamp_head)
     reset_and_seed(engine, seed=seed, count=count)

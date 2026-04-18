@@ -21,17 +21,15 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    dag_definition_type = sa.JSON().with_variant(sa.dialects.postgresql.JSONB(), "postgresql")
+
     op.create_table(
         "dag_cases",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
         sa.Column("query_hash", sa.String(16), unique=True, nullable=False),
         sa.Column("query", sa.Text, nullable=False),
         sa.Column("analysis_type", sa.String(64), nullable=False),
-        sa.Column(
-            "dag_definition",
-            sa.dialects.postgresql.JSONB,
-            nullable=False,
-        ),
+        sa.Column("dag_definition", dag_definition_type, nullable=False),
         sa.Column("route_type", sa.String(32), nullable=False),
         sa.Column("task_count", sa.Integer, nullable=False),
         sa.Column("duration_sec", sa.Float, nullable=True),

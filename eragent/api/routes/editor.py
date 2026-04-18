@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from api.schemas.editor import (
     BusinessTagCreate,
     BusinessTagResponse,
+    DomainResponse,
     EntityCategoryCreate,
     EntityCategoryResponse,
     EntityTemplateCreate,
@@ -18,7 +19,10 @@ from api.schemas.editor import (
     ModelResponse,
     PropertyCategoryCreate,
     PropertyCategoryResponse,
+    PropertyTypeResponse,
+    RelationCategoryCreate,
     RelationCategoryResponse,
+    RelationTypeResponse,
 )
 from core.editor import EditorService, format_beijing_time
 
@@ -45,11 +49,90 @@ def _entity_category_out(item) -> EntityCategoryResponse:
         code=item.code,
         name=item.name_cn,
         name_cn=item.name_cn,
-        color=item.color,
-        icon=item.icon,
+        color=getattr(item, "color", None),
+        icon=getattr(item, "icon", None),
         description=item.description,
-        sort_order=item.sort_order,
-        is_active=item.is_active,
+        sort_order=getattr(item, "sort_order", 0),
+        is_active=getattr(item, "enabled_flag", "Y") == "Y" and getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _property_category_out(item) -> PropertyCategoryResponse:
+    return PropertyCategoryResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        color=getattr(item, "color", None),
+        sort_order=getattr(item, "sort_order", 0),
+        is_active=getattr(item, "enabled_flag", "Y") == "Y" and getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _domain_out(item) -> DomainResponse:
+    return DomainResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        description=item.description,
+        is_active=getattr(item, "enabled_flag", "Y") == "Y" and getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _property_type_out(item) -> PropertyTypeResponse:
+    return PropertyTypeResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        prop_cat_code=item.prop_cat_code,
+        description=item.description,
+        is_active=getattr(item, "enabled_flag", "Y") == "Y" and getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _business_tag_out(item) -> BusinessTagResponse:
+    return BusinessTagResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name,
+        color=getattr(item, "color", None),
+        icon=getattr(item, "icon", None),
+        description=item.description,
+        is_active=getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _relation_type_out(item) -> RelationTypeResponse:
+    return RelationTypeResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        rel_cat_code=item.rel_cat_code,
+        description=item.description,
+        cardinality=item.cardinality,
+        is_transitive=getattr(item, "is_transitive", "N") == "Y",
+        is_symmetric=getattr(item, "is_symmetric", "N") == "Y",
+        is_active=getattr(item, "enabled_flag", "Y") == "Y" and getattr(item, "delete_flag", "N") != "Y",
+    )
+
+
+def _relation_category_out(item) -> RelationCategoryResponse:
+    return RelationCategoryResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        description=item.description,
+        sort_order=getattr(item, "sort_order", 0),
+    )
+
+
+def _entity_template_out(item, category_id: str) -> EntityTemplateResponse:
+    return EntityTemplateResponse(
+        id=item.id,
+        code=item.code,
+        name_cn=item.name_cn,
+        category_id=category_id,
+        description=item.description,
+        metadata_col=None,
     )
 
 
@@ -58,10 +141,10 @@ def _model_out(item) -> ModelResponse:
         id=item.id,
         code=item.code,
         name=item.name,
-        save_time=format_beijing_time(item.save_time),
+        save_time=format_beijing_time(item.creation_date),
         status=item.status,
-        description=item.description,
-        metadata_col=item.metadata_col,
+        description=None,
+        metadata_col=None,
     )
 
 
@@ -69,6 +152,12 @@ def _model_out(item) -> ModelResponse:
 def list_entity_categories() -> list[EntityCategoryResponse]:
     service = _get_service()
     return [_entity_category_out(item) for item in service.list_entity_categories()]
+
+
+@router.get("/domains", response_model=list[DomainResponse])
+def list_domains() -> list[DomainResponse]:
+    service = _get_service()
+    return [_domain_out(item) for item in service.list_domains()]
 
 
 @router.post("/categories/entities", response_model=EntityCategoryResponse)
@@ -95,15 +184,19 @@ def delete_entity_category(category_id: str) -> dict[str, bool]:
 @router.get("/categories/properties", response_model=list[PropertyCategoryResponse])
 def list_property_categories() -> list[PropertyCategoryResponse]:
     service = _get_service()
-    return [PropertyCategoryResponse.model_validate(item) for item in service.list_property_categories()]
+    return [_property_category_out(item) for item in service.list_property_categories()]
+
+
+@router.get("/property-types", response_model=list[PropertyTypeResponse])
+def list_property_types() -> list[PropertyTypeResponse]:
+    service = _get_service()
+    return [_property_type_out(item) for item in service.list_property_types()]
 
 
 @router.post("/categories/properties", response_model=PropertyCategoryResponse)
 def upsert_property_category(body: PropertyCategoryCreate) -> PropertyCategoryResponse:
     service = _get_service()
-    return PropertyCategoryResponse.model_validate(
-        service.upsert_property_category(body.model_dump())
-    )
+    return _property_category_out(service.upsert_property_category(body.model_dump()))
 
 
 @router.delete("/categories/properties/{category_id}")
@@ -118,13 +211,13 @@ def delete_property_category(category_id: str) -> dict[str, bool]:
 @router.get("/tags/business", response_model=list[BusinessTagResponse])
 def list_business_tags() -> list[BusinessTagResponse]:
     service = _get_service()
-    return [BusinessTagResponse.model_validate(item) for item in service.list_business_tags()]
+    return [_business_tag_out(item) for item in service.list_business_tags()]
 
 
 @router.post("/tags/business", response_model=BusinessTagResponse)
 def upsert_business_tag(body: BusinessTagCreate) -> BusinessTagResponse:
     service = _get_service()
-    return BusinessTagResponse.model_validate(service.upsert_business_tag(body.model_dump()))
+    return _business_tag_out(service.upsert_business_tag(body.model_dump()))
 
 
 @router.delete("/tags/business/{tag_id}")
@@ -139,7 +232,19 @@ def delete_business_tag(tag_id: str) -> dict[str, bool]:
 @router.get("/categories/relations", response_model=list[RelationCategoryResponse])
 def list_relation_categories() -> list[RelationCategoryResponse]:
     service = _get_service()
-    return [RelationCategoryResponse.model_validate(item) for item in service.list_relation_categories()]
+    return [_relation_category_out(item) for item in service.list_relation_categories()]
+
+
+@router.get("/relation-types", response_model=list[RelationTypeResponse])
+def list_relation_types() -> list[RelationTypeResponse]:
+    service = _get_service()
+    return [_relation_type_out(item) for item in service.list_relation_types()]
+
+
+@router.post("/categories/relations", response_model=RelationCategoryResponse)
+def upsert_relation_category(body: RelationCategoryCreate) -> RelationCategoryResponse:
+    service = _get_service()
+    return _relation_category_out(service.upsert_relation_category(body.model_dump()))
 
 
 @router.get("/templates/entities", response_model=list[EntityTemplateResponse])
@@ -148,8 +253,9 @@ def list_entity_templates(
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[EntityTemplateResponse]:
     service = _get_service()
+    categories = {item.code: item.id for item in service.list_entity_categories()}
     return [
-        EntityTemplateResponse.model_validate(item)
+        _entity_template_out(item, categories.get(item.ent_cat_code, "concept"))
         for item in service.list_entity_templates(skip=skip, limit=limit)
     ]
 
@@ -157,7 +263,9 @@ def list_entity_templates(
 @router.post("/templates/entities", response_model=EntityTemplateResponse)
 def upsert_entity_template(body: EntityTemplateCreate) -> EntityTemplateResponse:
     service = _get_service()
-    return EntityTemplateResponse.model_validate(service.upsert_entity_template(body.model_dump()))
+    item = service.upsert_entity_template(body.model_dump())
+    categories = {category.code: category.id for category in service.list_entity_categories()}
+    return _entity_template_out(item, categories.get(item.ent_cat_code, "concept"))
 
 
 @router.delete("/templates/entities/{template_id}")
@@ -192,13 +300,48 @@ def get_model(model_id: str) -> ModelDetailResponse:
         raise HTTPException(status_code=404, detail="Model not found")
     return ModelDetailResponse(
         **_model_out(model).model_dump(),
-        nodes=[node for node in nodes],
-        edges=[edge for edge in edges],
+        nodes=[
+            {
+                "id": node["id"],
+                "entity_template_id": node.get("entity_template_id"),
+                "node_name": node.get("node_name"),
+                "display_name": node.get("display_name"),
+                "style_config": node.get("style_config") or {},
+                "metadata_col": node.get("metadata_json") or {},
+            }
+            for node in nodes
+        ],
+        edges=[
+            {
+                "id": edge["id"],
+                "relation_template_id": edge.get("relation_template_id"),
+                "source_node_config_id": edge.get("source_node_config_id"),
+                "target_node_config_id": edge.get("target_node_config_id"),
+                "edge_name": edge.get("edge_name"),
+                "style_config": edge.get("style_config") or {},
+                "property_values": edge.get("property_values") or {},
+                "metadata_col": edge.get("metadata_json") or {},
+            }
+            for edge in edges
+        ],
+    )
+
+
+@router.post("/publish", response_model=ModelExportResponse)
+def publish_current_model(body: ModelCreate) -> ModelExportResponse:
+    service = _get_service()
+    model, filename, cypher = service.publish_current_snapshot(body.model_dump())
+    return ModelExportResponse(
+        model_id=model.id,
+        target="neo4j",
+        filename=filename,
+        content_type="text/plain",
+        content=cypher,
     )
 
 
 @router.post("/models/{model_id}/publish", response_model=ModelExportResponse)
-def publish_model(
+def publish_saved_model(
     model_id: str,
     target: str = Query(default="neo4j"),
 ) -> ModelExportResponse:

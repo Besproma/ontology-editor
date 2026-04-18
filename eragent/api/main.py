@@ -22,7 +22,7 @@ from api.routes.traces import router as traces_router
 from config.settings import get_settings
 from core.database import (
     P2PRepository,
-    create_tables,
+    ensure_schema_up_to_date,
     get_engine,
     get_session_factory,
     reset_and_seed,
@@ -131,7 +131,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     settings = get_settings()
     engine = get_engine(settings.postgresql)
-    create_tables(engine)
+    ensure_schema_up_to_date(engine)
     session_factory = get_session_factory(engine)
     app.state.settings = settings
     app.state.db_engine = engine

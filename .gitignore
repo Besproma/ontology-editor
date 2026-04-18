@@ -14,19 +14,14 @@
 *.sqlite3
 *.cypher
 
-# Frontend (Next.js)
-frontend/node_modules/
-frontend/.next/
-frontend/out/
-
-# Backend (Python)
-backend/.venv/
-backend/.venv310/
-backend/venv/
-backend/__pycache__/
-backend/.mypy_cache/
-backend/.ruff_cache/
-backend/generated/
+# Active workspace runtime artifacts
+eragent/.venv/
+eragent/.data/
+eragent/.pytest_cache/
+eragent/*.egg-info/
+eragent-front/node_modules/
+eragent-front/dist/
+eragent-front/.vite/
 .pytest_cache/
 
 # Python bytecode

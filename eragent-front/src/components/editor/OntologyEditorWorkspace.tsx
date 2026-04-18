@@ -15,7 +15,7 @@ import {
   fetchModelDetail,
   fetchModels,
   importModel,
-  publishModel,
+  publishCurrentSnapshot,
   saveModel,
   type ExportResponse,
   type ModelDetailResponse,
@@ -60,11 +60,43 @@ type BundleRelationCategory = {
   sort_order?: number;
 };
 
+type BundleDomain = {
+  id?: string;
+  code?: string;
+  name_cn?: string;
+  description?: string;
+  is_active?: boolean;
+};
+
+type BundlePropertyType = {
+  id?: string;
+  code?: string;
+  name_cn?: string;
+  prop_cat_code?: string;
+  description?: string;
+  is_active?: boolean;
+};
+
+type BundleRelationType = {
+  id?: string;
+  code?: string;
+  name_cn?: string;
+  rel_cat_code?: string;
+  description?: string;
+  cardinality?: string;
+  is_transitive?: boolean;
+  is_symmetric?: boolean;
+  is_active?: boolean;
+};
+
 type BundleMetadata = {
   entity_categories?: BundleEntityCategory[];
   property_categories?: BundlePropertyCategory[];
   business_tags?: BundleBusinessTag[];
   relation_categories?: BundleRelationCategory[];
+  domains?: BundleDomain[];
+  property_types?: BundlePropertyType[];
+  relation_types?: BundleRelationType[];
 };
 
 type OntologyEditorWorkspaceProps = {
@@ -126,6 +158,55 @@ export function OntologyEditorWorkspace({
     setRecentModels(models);
   };
 
+  const buildSnapshotPayload = () => {
+    const realNodes = nodes.filter((node) => node.type !== 'property');
+    const realEdges = edges.filter((edge) => !edge.dashes);
+    const timestamp = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+
+    return {
+      code: `model-${Date.now()}`,
+      name: timestamp,
+      status: 'DRAFT',
+      nodes: realNodes.map((node) => ({
+        id: node.id,
+        entity_template_id: node.templateId || null,
+        node_name: node.label.replace(/\*/g, ''),
+        display_name: node.label.replace(/\*/g, ''),
+        style_config: { x: node.x, y: node.y, color: node.color },
+        metadata_json: {
+          type: node.type,
+          description: node.description,
+          properties: node.properties || [],
+          domainCode: node.domainCode,
+          sourceMetadataTableName: node.sourceMetadataTableName,
+        },
+      })),
+      edges: realEdges.map((edge) => ({
+        id: edge.id,
+        source_node_config_id: edge.from,
+        target_node_config_id: edge.to,
+        edge_name: edge.label || '新关系',
+        style_config: { dashes: edge.dashes, arrows: edge.arrows },
+        property_values: {},
+        metadata_json: {
+          relationCategoryId: edge.relationCategoryId,
+          relationTypeCode: edge.relationTypeCode,
+          relationTagIds: edge.relationTagIds || [],
+          sourcePropCode: edge.sourcePropCode,
+          targetPropCode: edge.targetPropCode,
+          description: edge.description,
+          cardinality: edge.cardinality,
+          isTransitive: edge.isTransitive,
+          isSymmetric: edge.isSymmetric,
+          sourceFilterContent: edge.sourceFilterContent,
+          targetFilterContent: edge.targetFilterContent,
+          joinConditionContent: edge.joinConditionContent,
+          relationAttributes: edge.relationAttributes,
+        },
+      })),
+    };
+  };
+
   const loadModel = async (modelId: string) => {
     try {
       const modelData: ModelDetailResponse = await fetchModelDetail(modelId);
@@ -133,6 +214,7 @@ export function OntologyEditorWorkspace({
 
       const parsedNodes = (modelData.nodes || []).map((n) => ({
         id: n.id,
+        templateId: n.entity_template_id || undefined,
         label: n.display_name || n.node_name || n.id,
         type: n.metadata_col?.type || 'concept',
         x: n.style_config?.x || 0,
@@ -144,6 +226,11 @@ export function OntologyEditorWorkspace({
         ),
         properties: (n.metadata_col?.properties || []) as PropertyData[],
         description: n.metadata_col?.description || '',
+        domainCode: typeof n.metadata_col?.domainCode === 'string' ? n.metadata_col.domainCode : undefined,
+        sourceMetadataTableName:
+          typeof n.metadata_col?.sourceMetadataTableName === 'string'
+            ? n.metadata_col.sourceMetadataTableName
+            : undefined,
         shape: 'box',
         shapeProperties: { borderRadius: 24 },
         font: { color: '#0f172a', multi: false },
@@ -161,6 +248,17 @@ export function OntologyEditorWorkspace({
         color: { color: '#94a3b8' },
         relationCategoryId: e.metadata_col?.relationCategoryId,
         relationTagIds: e.metadata_col?.relationTagIds || [],
+        relationTypeCode: e.metadata_col?.relationTypeCode,
+        sourcePropCode: e.metadata_col?.sourcePropCode,
+        targetPropCode: e.metadata_col?.targetPropCode,
+        description: e.metadata_col?.description,
+        cardinality: e.metadata_col?.cardinality,
+        isTransitive: e.metadata_col?.isTransitive,
+        isSymmetric: e.metadata_col?.isSymmetric,
+        sourceFilterContent: e.metadata_col?.sourceFilterContent,
+        targetFilterContent: e.metadata_col?.targetFilterContent,
+        joinConditionContent: e.metadata_col?.joinConditionContent,
+        relationAttributes: e.metadata_col?.relationAttributes,
       }));
       setEdges(parsedEdges);
     } catch (error) {
@@ -170,38 +268,7 @@ export function OntologyEditorWorkspace({
 
   const handleSave = async () => {
     try {
-      const realNodes = nodes.filter(node => node.type !== 'property');
-      const realEdges = edges.filter(edge => !edge.dashes);
-
-      const timestamp = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
-      const modelPayload = {
-        code: `model-${Date.now()}`,
-        name: timestamp,
-        version: 'v1.0',
-        status: 'DRAFT',
-        nodes: realNodes.map(node => ({
-          id: node.id,
-          entity_template_id: null,
-          node_name: node.label.replace(/\*/g, ''),
-          display_name: node.label.replace(/\*/g, ''),
-          style_config: { x: node.x, y: node.y, color: node.color },
-          metadata_json: { properties: node.properties, description: node.description, type: node.type }
-        })),
-        edges: realEdges.map(edge => ({
-          id: edge.id,
-          source_node_config_id: edge.from,
-          target_node_config_id: edge.to,
-          edge_name: edge.label || '新关系',
-          style_config: { dashes: edge.dashes, arrows: edge.arrows },
-          property_values: {},
-          metadata_json: {
-            relationCategoryId: edge.relationCategoryId,
-            relationTagIds: edge.relationTagIds || [],
-          }
-        }))
-      };
-
-      const result = await saveModel(modelPayload);
+      const result = await saveModel(buildSnapshotPayload());
       setCurrentModelId(result.id);
       alert(`保存成功！时间：${result.save_time}`);
       await refreshRecentModels();
@@ -265,6 +332,9 @@ export function OntologyEditorWorkspace({
           x: typeof n.x === 'number' ? n.x : undefined,
           y: typeof n.y === 'number' ? n.y : undefined,
           description: String(n.description ?? ''),
+          domainCode: typeof n.domainCode === 'string' ? n.domainCode : undefined,
+          sourceMetadataTableName:
+            typeof n.sourceMetadataTableName === 'string' ? n.sourceMetadataTableName : undefined,
           properties: Array.isArray(n.properties) ? n.properties : [],
         })),
         edges: sourceEdges.map((e, index) => ({
@@ -276,11 +346,38 @@ export function OntologyEditorWorkspace({
           dashes: Boolean(e.dashes),
           relation_tag_ids: Array.isArray(e.relation_tag_ids)
             ? e.relation_tag_ids.map((x) => String(x))
+            : Array.isArray(e.relationTagIds)
+              ? e.relationTagIds.map((x) => String(x))
             : Array.isArray(e.relation_tags)
               ? e.relation_tags.map((x) => String(x))
               : undefined,
+          relationTypeCode: typeof e.relationTypeCode === 'string' ? e.relationTypeCode : undefined,
+          sourcePropCode: typeof e.sourcePropCode === 'string' ? e.sourcePropCode : undefined,
+          targetPropCode: typeof e.targetPropCode === 'string' ? e.targetPropCode : undefined,
+          description: typeof e.description === 'string' ? e.description : undefined,
+          cardinality: typeof e.cardinality === 'string' ? e.cardinality : undefined,
+          isTransitive: typeof e.isTransitive === 'boolean' ? e.isTransitive : undefined,
+          isSymmetric: typeof e.isSymmetric === 'boolean' ? e.isSymmetric : undefined,
+          sourceFilterContent:
+            e.sourceFilterContent && typeof e.sourceFilterContent === 'object' && !Array.isArray(e.sourceFilterContent)
+              ? e.sourceFilterContent
+              : undefined,
+          targetFilterContent:
+            e.targetFilterContent && typeof e.targetFilterContent === 'object' && !Array.isArray(e.targetFilterContent)
+              ? e.targetFilterContent
+              : undefined,
+          joinConditionContent:
+            e.joinConditionContent && typeof e.joinConditionContent === 'object' && !Array.isArray(e.joinConditionContent)
+              ? e.joinConditionContent
+              : undefined,
+          relationAttributes:
+            e.relationAttributes && typeof e.relationAttributes === 'object' && !Array.isArray(e.relationAttributes)
+              ? e.relationAttributes
+              : undefined,
           relation_category_id: e.relation_category_id
             ? String(e.relation_category_id)
+            : e.relationCategoryId
+              ? String(e.relationCategoryId)
             : e.relation_category
               ? String(e.relation_category)
               : undefined,
@@ -309,13 +406,10 @@ export function OntologyEditorWorkspace({
   };
 
   const handlePublish = async () => {
-    if (!currentModelId) {
-      alert('请先保存图谱后再发布！');
-      return;
-    }
-
     try {
-      const result: ExportResponse = await publishModel(currentModelId);
+      const result: ExportResponse = await publishCurrentSnapshot(buildSnapshotPayload());
+      setCurrentModelId(result.model_id);
+      await refreshRecentModels();
       const dataStr = `data:${result.content_type};charset=utf-8,${encodeURIComponent(result.content)}`;
       const downloadAnchorNode = document.createElement('a');
       downloadAnchorNode.setAttribute('href', dataStr);
@@ -423,7 +517,7 @@ export function OntologyEditorWorkspace({
               <SelectItem value="neo4j" className="text-[11px]">Neo4j</SelectItem>
             </SelectContent>
           </Select>
-          <Button onClick={handlePublish} disabled={!currentModelId} size="sm" className="h-7 bg-blue-600 px-3 text-[12px] shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+          <Button onClick={handlePublish} size="sm" className="h-7 bg-blue-600 px-3 text-[12px] shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
             <Rocket className="mr-1 h-3.5 w-3.5" />
             发布
           </Button>

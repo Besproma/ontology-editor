@@ -32,6 +32,16 @@ class EntityCategoryResponse(BaseModel):
     is_active: bool = True
 
 
+class DomainResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    code: str
+    name_cn: str
+    description: str | None = None
+    is_active: bool = True
+
+
 class PropertyCategoryCreate(BaseModel):
     id: str | None = None
     code: str
@@ -39,6 +49,8 @@ class PropertyCategoryCreate(BaseModel):
     color: str | None = None
     sort_order: int | None = 0
     is_active: bool | None = True
+    category_type: str | None = "DATA"
+    description: str | None = None
 
 
 class PropertyCategoryResponse(BaseModel):
@@ -49,6 +61,17 @@ class PropertyCategoryResponse(BaseModel):
     name_cn: str
     color: str | None = None
     sort_order: int = 0
+    is_active: bool = True
+
+
+class PropertyTypeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    code: str
+    name_cn: str
+    prop_cat_code: str
+    description: str | None = None
     is_active: bool = True
 
 
@@ -74,6 +97,15 @@ class BusinessTagResponse(BaseModel):
     is_active: bool = True
 
 
+class RelationCategoryCreate(BaseModel):
+    id: str | None = None
+    code: str
+    name_cn: str
+    description: str | None = None
+    sort_order: int | None = 0
+    is_active: bool | None = True
+
+
 class RelationCategoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -82,6 +114,20 @@ class RelationCategoryResponse(BaseModel):
     name_cn: str
     description: str | None = None
     sort_order: int = 0
+
+
+class RelationTypeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    code: str
+    name_cn: str
+    rel_cat_code: str
+    description: str | None = None
+    cardinality: str = "N:N"
+    is_transitive: bool = False
+    is_symmetric: bool = False
+    is_active: bool = True
 
 
 class EntityTemplateCreate(BaseModel):
@@ -102,6 +148,18 @@ class EntityTemplateResponse(BaseModel):
     category_id: str
     description: str | None = None
     metadata_col: dict[str, Any] | None = None
+
+
+class PropertySnapshot(BaseModel):
+    id: str | None = None
+    name: str
+    type: str = "string"
+    categoryId: str | None = None
+    tagIds: list[str] = Field(default_factory=list)
+    description: str | None = None
+    propTypeCode: str | None = None
+    sourceMetadataColumnName: str | None = None
+    constraints: dict[str, Any] | None = None
 
 
 class NodeConfigCreate(BaseModel):
@@ -181,7 +239,9 @@ class GraphNodePayload(BaseModel):
     x: float | None = None
     y: float | None = None
     description: str | None = None
-    properties: list[Any] = Field(default_factory=list)
+    domainCode: str | None = None
+    sourceMetadataTableName: str | None = None
+    properties: list[PropertySnapshot] = Field(default_factory=list)
 
 
 class GraphEdgePayload(BaseModel):
@@ -192,9 +252,22 @@ class GraphEdgePayload(BaseModel):
     arrows: str | None = "to"
     dashes: bool | None = False
     relation_tag_ids: list[str] = Field(default_factory=list)
+    relationTagIds: list[str] = Field(default_factory=list)
     relation_category_id: str | None = None
+    relationCategoryId: str | None = None
     relation_tags: list[str] = Field(default_factory=list)
     relation_category: str | None = None
+    relationTypeCode: str | None = None
+    sourcePropCode: str | None = None
+    targetPropCode: str | None = None
+    description: str | None = None
+    cardinality: str | None = None
+    isTransitive: bool | None = None
+    isSymmetric: bool | None = None
+    sourceFilterContent: dict[str, Any] | None = None
+    targetFilterContent: dict[str, Any] | None = None
+    joinConditionContent: dict[str, Any] | None = None
+    relationAttributes: dict[str, Any] | None = None
 
 
 class EntityCategoryImportPayload(BaseModel):
@@ -215,6 +288,8 @@ class PropertyCategoryImportPayload(BaseModel):
     color: str | None = None
     sort_order: int | None = 0
     is_active: bool | None = True
+    category_type: str | None = "DATA"
+    description: str | None = None
 
 
 class BusinessTagImportPayload(BaseModel):
@@ -235,11 +310,43 @@ class RelationCategoryImportPayload(BaseModel):
     sort_order: int | None = 0
 
 
+class DomainImportPayload(BaseModel):
+    id: str | None = None
+    code: str | None = None
+    name_cn: str
+    description: str | None = None
+    is_active: bool | None = True
+
+
+class PropertyTypeImportPayload(BaseModel):
+    id: str | None = None
+    code: str | None = None
+    name_cn: str
+    prop_cat_code: str
+    description: str | None = None
+    is_active: bool | None = True
+
+
+class RelationTypeImportPayload(BaseModel):
+    id: str | None = None
+    code: str | None = None
+    name_cn: str
+    rel_cat_code: str
+    description: str | None = None
+    cardinality: str | None = "N:N"
+    is_transitive: bool | None = False
+    is_symmetric: bool | None = False
+    is_active: bool | None = True
+
+
 class ModelMetadataImportPayload(BaseModel):
     entity_categories: list[EntityCategoryImportPayload] = Field(default_factory=list)
     property_categories: list[PropertyCategoryImportPayload] = Field(default_factory=list)
     business_tags: list[BusinessTagImportPayload] = Field(default_factory=list)
     relation_categories: list[RelationCategoryImportPayload] = Field(default_factory=list)
+    domains: list[DomainImportPayload] = Field(default_factory=list)
+    property_types: list[PropertyTypeImportPayload] = Field(default_factory=list)
+    relation_types: list[RelationTypeImportPayload] = Field(default_factory=list)
 
 
 class ModelImportPayload(BaseModel):

@@ -798,11 +798,27 @@ export function EditorCanvas() {
         y: event.clientY - rect.top
       });
 
-      const { categories: allCategories, templates: allTemplates } = useEditorStore.getState();
+      const {
+        categories: allCategories,
+        templates: allTemplates,
+        nodes: currentNodes,
+      } = useEditorStore.getState();
+
+      const existingNode = templateId
+        ? currentNodes.find((node) => node.templateId === templateId && node.type !== 'property')
+        : undefined;
+      if (existingNode) {
+        setSelectedNodeId(existingNode.id);
+        setSelectedEdgeId(null);
+        networkRef.current.selectNodes([existingNode.id]);
+        return;
+      }
+
       const nodeColor = resolveTemplateNodeColor(templateId || null, type, allTemplates, allCategories);
 
       const newNode: EntityNodeData = {
         id: getId(),
+        templateId: templateId || undefined,
         label: label || `New ${type}`,
         type,
         properties: [{ id: `prop-${getId()}`, name: 'id', type: 'string' }],
@@ -818,7 +834,7 @@ export function EditorCanvas() {
 
       addNode(newNode);
     },
-    [addNode]
+    [addNode, setSelectedEdgeId, setSelectedNodeId]
   );
 
   return (

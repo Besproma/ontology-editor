@@ -434,6 +434,10 @@ class Settings(BaseSettings):
         postgres["database_url"] = os.getenv("DATABASE_URL", "") or postgres.get("database_url", "")
         merged["postgresql"] = postgres
 
+        frontend = merged.setdefault("frontend", {}) or {}
+        frontend["dist_dir"] = os.getenv("FRONTEND_DIST_DIR", "") or frontend.get("dist_dir", "")
+        merged["frontend"] = frontend
+
         return cls(**merged)
 
 

@@ -73,7 +73,7 @@ export function PropertyMetadataManagerModal({
     setSaving(true);
     try {
       await upsertPropertyCategory({
-        code: normalizeCode('PC', name),
+        code: normalizeCode('PROP_CAT', name),
         name_cn: name,
         sort_order: propertyCategories.length,
         is_active: true,
@@ -92,7 +92,7 @@ export function PropertyMetadataManagerModal({
     try {
       await upsertPropertyCategory({
         id: category.id,
-        code: category.code || normalizeCode('PC', name),
+        code: category.code || normalizeCode('PROP_CAT', name),
         name_cn: name,
         color: category.color,
         sort_order: category.sort_order,
@@ -121,7 +121,7 @@ export function PropertyMetadataManagerModal({
     setSaving(true);
     try {
       await upsertBusinessTag({
-        code: normalizeCode('BT', name),
+        code: normalizeCode('TAG', name),
         name_cn: name,
         is_active: true,
       });
@@ -139,7 +139,7 @@ export function PropertyMetadataManagerModal({
     try {
       await upsertBusinessTag({
         id: tag.id,
-        code: tag.code || normalizeCode('BT', name),
+        code: tag.code || normalizeCode('TAG', name),
         name_cn: name,
         color: tag.color,
         icon: tag.icon,

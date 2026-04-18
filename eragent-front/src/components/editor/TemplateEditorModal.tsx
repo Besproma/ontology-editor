@@ -56,7 +56,7 @@ export function TemplateEditorModal({
 
     const payload = {
       id: templateId,
-      code: template.code || buildEditorCode('TPL', label, templateId),
+      code: template.code || buildEditorCode('ENT', label, templateId),
       name_cn: label,
       category_id: finalUpdate.type || template.type,
       description: finalUpdate.description || template.description,

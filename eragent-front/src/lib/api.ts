@@ -24,6 +24,14 @@ export type EntityCategory = {
   is_active: boolean;
 };
 
+export type DomainCatalog = {
+  id: string;
+  code: string;
+  name_cn: string;
+  description?: string;
+  is_active: boolean;
+};
+
 export type EntityTemplate = {
   id: string;
   code: string;
@@ -49,6 +57,15 @@ export type PropertyCategory = {
   is_active: boolean;
 };
 
+export type PropertyTypeCatalog = {
+  id: string;
+  code: string;
+  name_cn: string;
+  prop_cat_code: string;
+  description?: string;
+  is_active: boolean;
+};
+
 export type BusinessTag = {
   id: string;
   code: string;
@@ -65,6 +82,18 @@ export type RelationCategory = {
   name_cn: string;
   description?: string;
   sort_order: number;
+};
+
+export type RelationTypeCatalog = {
+  id: string;
+  code: string;
+  name_cn: string;
+  rel_cat_code: string;
+  description?: string;
+  cardinality: string;
+  is_transitive: boolean;
+  is_symmetric: boolean;
+  is_active: boolean;
 };
 
 export type PropertyCategoryPayload = {
@@ -116,6 +145,7 @@ export type RecentModel = {
 
 export type ModelNodeResponse = {
   id: string;
+  entity_template_id?: string;
   display_name?: string;
   node_name?: string;
   style_config?: {
@@ -127,6 +157,8 @@ export type ModelNodeResponse = {
     type?: string;
     properties?: unknown[];
     description?: string;
+    domainCode?: string;
+    sourceMetadataTableName?: string;
   };
 };
 
@@ -142,6 +174,17 @@ export type ModelEdgeResponse = {
   metadata_col?: {
     relationCategoryId?: string;
     relationTagIds?: string[];
+    relationTypeCode?: string;
+    sourcePropCode?: string;
+    targetPropCode?: string;
+    description?: string;
+    cardinality?: string;
+    isTransitive?: boolean;
+    isSymmetric?: boolean;
+    sourceFilterContent?: Record<string, unknown>;
+    targetFilterContent?: Record<string, unknown>;
+    joinConditionContent?: Record<string, unknown>;
+    relationAttributes?: Record<string, unknown>;
   };
 };
 
@@ -166,6 +209,10 @@ export type ExportResponse = {
 
 export async function fetchEntityCategories(): Promise<EntityCategory[]> {
   return request<EntityCategory[]>('/categories/entities');
+}
+
+export async function fetchDomains(): Promise<DomainCatalog[]> {
+  return request<DomainCatalog[]>('/domains');
 }
 
 export async function upsertEntityCategory(payload: EntityCategoryPayload): Promise<EntityCategory> {
@@ -200,12 +247,20 @@ export async function fetchPropertyCategories(): Promise<PropertyCategory[]> {
   return request<PropertyCategory[]>('/categories/properties');
 }
 
+export async function fetchPropertyTypes(): Promise<PropertyTypeCatalog[]> {
+  return request<PropertyTypeCatalog[]>('/property-types');
+}
+
 export async function fetchBusinessTags(): Promise<BusinessTag[]> {
   return request<BusinessTag[]>('/tags/business');
 }
 
 export async function fetchRelationCategories(): Promise<RelationCategory[]> {
   return request<RelationCategory[]>('/categories/relations');
+}
+
+export async function fetchRelationTypes(): Promise<RelationTypeCatalog[]> {
+  return request<RelationTypeCatalog[]>('/relation-types');
 }
 
 export async function upsertPropertyCategory(payload: PropertyCategoryPayload): Promise<PropertyCategory> {
@@ -256,9 +311,11 @@ export async function exportModel(modelId: string): Promise<ExportResponse> {
   return request<ExportResponse>(`/models/${modelId}/export?target=bundle`);
 }
 
-export async function publishModel(modelId: string): Promise<ExportResponse> {
-  return request<ExportResponse>(`/models/${modelId}/publish?target=neo4j`, {
+export async function publishCurrentSnapshot(payload: Record<string, unknown>): Promise<ExportResponse> {
+  return request<ExportResponse>('/publish', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 

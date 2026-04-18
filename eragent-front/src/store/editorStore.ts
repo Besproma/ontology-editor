@@ -23,16 +23,23 @@ export type PropertyData = {
   type: string;
   categoryId?: string;
   tagIds?: string[];
+  description?: string;
+  propTypeCode?: string;
+  sourceMetadataColumnName?: string;
+  constraints?: Record<string, unknown>;
 };
 
 export type EntityNodeData = {
   id: string;
   label: string;
   type: EntityNodeType;
+  templateId?: string;
   properties?: Array<PropertyData>;
   valueType?: string;
   tags?: string[];
   description?: string;
+  domainCode?: string;
+  sourceMetadataTableName?: string;
   x?: number;
   y?: number;
   color?: string | VisColor;
@@ -52,6 +59,17 @@ export type EdgeData = {
   dashes?: boolean;
   relationCategoryId?: string;
   relationTagIds?: string[];
+  relationTypeCode?: string;
+  sourcePropCode?: string;
+  targetPropCode?: string;
+  description?: string;
+  cardinality?: string;
+  isTransitive?: boolean;
+  isSymmetric?: boolean;
+  sourceFilterContent?: Record<string, unknown>;
+  targetFilterContent?: Record<string, unknown>;
+  joinConditionContent?: Record<string, unknown>;
+  relationAttributes?: Record<string, unknown>;
 };
 
 export type NodeTemplate = {
